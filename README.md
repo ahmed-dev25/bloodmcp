@@ -7,6 +7,17 @@ tool-definition pinning (`pin`), a lazy supervisor proxy (`supervise`), and conf
 (`migrate` / `doctor` / `restore`). Written in [Blood](https://blood-lang.org) on the
 first-party `pkg/mcp` library, MIT licensed, no Node or Python at runtime.
 
+## Install with your coding agent
+
+Hand this repository to your coding agent and give it this prompt:
+
+> Install the six bloodmcp MCP servers for me from this repository: read `INSTALL.md`, run the
+> installer for my OS, run `bloodmcp doctor`, add the six servers from
+> `config/bloodmcp.mcp.json` to my MCP config, then reload and call one tool from each server.
+
+The agent-facing procedure, per-agent config snippets and troubleshooting are in
+[INSTALL.md](INSTALL.md).
+
 ## Install (one command)
 
 Linux / macOS:

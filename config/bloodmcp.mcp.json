@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "bloodmcp",
+      "args": ["filesystem", "--allow", "/path/to/workspace"]
+    },
+    "memory": {
+      "command": "bloodmcp",
+      "args": ["memory", "/path/to/memory.jsonl"]
+    },
+    "sequential-thinking": {
+      "command": "bloodmcp",
+      "args": ["sequential-thinking"]
+    },
+    "time": {
+      "command": "bloodmcp",
+      "args": ["time"]
+    },
+    "git": {
+      "command": "bloodmcp",
+      "args": ["git"]
+    },
+    "fetch": {
+      "command": "bloodmcp-fetch",
+      "args": []
+    }
+  }
+}
