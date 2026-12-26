@@ -155,8 +155,10 @@ python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
 - Benchmarks measure cold start, peak RSS, sequential and pipelined throughput on a small
   workload; they are not a full workload suite. The 1/3/5-session table is the sum of measured
   per-server medians, anchored by the measured concurrent six-server stack.
-- CI workflows are committed but have not run on GitHub yet (the repository is local-only);
-  Linux arm64 and macOS arm64 artifacts are produced by those workflows.
+- CI runs on GitHub Actions for Linux x86_64, Linux arm64 (native arm64 runner), macOS arm64
+  and Windows x86_64; the Linux arm64 and Windows release artifacts are built there. The macOS
+  arm64 release artifact is added by the release workflow when a GitHub macOS runner is
+  available (macOS arm64 CI itself is green).
 - Not yet published: npm package (`blood-mcp`), container image, MCP Registry entry, and the
   macOS arm64 release artifact (waiting on a GitHub macOS runner). The Homebrew tap
   (`ahmed-dev25/homebrew-tap`) carries the Linux formula. See [docs/RELEASING.md](docs/RELEASING.md).
