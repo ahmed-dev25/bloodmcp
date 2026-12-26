@@ -69,5 +69,5 @@ approved pins.
 
 ## Zero-install path
 
-Replace `bloodmcp` with `npx`, `-y`, `blood-mcp` at the start of `args`, e.g.
-`["npx", "-y", "blood-mcp", "filesystem", "--allow", "/path"]`.
+The npm shim (`npm/` in the repository) is not published to npm yet. For now install with
+`install.sh` / `install.ps1` (or download a release archive) and use `bloodmcp` as shown above.

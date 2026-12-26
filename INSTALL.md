@@ -90,15 +90,15 @@ Restart or reload the agent's MCP connections, then call one tool from each serv
 ## Troubleshooting
 
 - **Windows: "An Application Control policy has blocked this file"** — Smart App Control is
-  enabled on that machine and blocks unsigned executables. Until signed releases are available,
-  use WSL or Docker (`docker run -i --rm -v <dir>:/work bloodmcp filesystem --allow /work`), or
-  turn Smart App Control off (one-way change).
+  enabled on that machine and blocks unsigned executables. This release is unsigned; use WSL,
+  build the Docker image from the repo (`docker build -f packaging/Dockerfile -t bloodmcp .`),
+  or turn Smart App Control off (one-way change).
 - **macOS: "cannot be opened because the developer cannot be verified"** — the binary is not
   notarized yet. Allow it in System Settings → Privacy & Security, or use the npm shim.
 - **`bloodmcp` not found after install** — open a new terminal (PATH was updated for future
   sessions), or run `~/.bloodmcp/bin/bloodmcp` directly.
-- **No Node installed** — use the installer or download the release archive directly; the npx
-  shim (`npx -y blood-mcp ...`) needs Node only for the shim.
+- **No Node installed** — use the installer or download the release archive directly. The npm
+  shim (`npm/`) is in the repo but not published to npm yet.
 
 ## Building from source
 

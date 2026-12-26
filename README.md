@@ -32,22 +32,13 @@ Windows (x64):
 irm https://github.com/ahmed-dev25/bloodmcp/releases/latest/download/install.ps1 | iex
 ```
 
-Or zero-install via the npm shim (downloads the binary for your OS/arch on first run):
-
-```sh
-npx -y blood-mcp filesystem --allow /path
-npx -y blood-mcp fetch
-```
-
-Or Docker:
-
-```sh
-docker run -i --rm -v /host/work:/work bloodmcp filesystem --allow /work
-```
-
 The installer downloads the prebuilt binary for your platform, verifies its SHA-256 against
 `SHA256SUMS.txt`, installs `bloodmcp` and `bloodmcp-fetch` to `~/.bloodmcp/bin`
 (`%LOCALAPPDATA%\bloodmcp\bin` on Windows), and adds that directory to your PATH.
+
+The npm shim (`npm/`) and Dockerfile (`packaging/Dockerfile`) are in the repository, but the npm
+package and container image are not published yet — use the installer or a release archive for
+now.
 
 Then:
 
@@ -145,10 +136,10 @@ python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
 
 | Platform | Status |
 |---|---|
-| Linux x86_64 | built and tested (static musl binary) |
-| Linux arm64 | built in CI on native arm64 runner; not tested locally |
-| macOS arm64 | built in CI on native arm64 runner; not tested locally |
-| Windows x86_64 | built natively; installer and Docker path tested; native `.exe` execution blocked on the dev laptop by Smart App Control, so runtime testing on Windows was done through Docker |
+| Linux x86_64 | built and tested (static musl binary); release artifact published |
+| Linux arm64 | built in CI on native arm64 runner; release artifact published |
+| macOS arm64 | CI green on macOS arm64 (tests, parity, supervisor, migrate); release artifact pending GitHub macOS runner capacity |
+| Windows x86_64 | built natively; installer, `doctor` and OpenCode test verified on Windows 11 x64; release artifact published (unsigned) |
 
 ## Status and honesty
 
@@ -166,12 +157,12 @@ python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
   per-server medians, anchored by the measured concurrent six-server stack.
 - CI workflows are committed but have not run on GitHub yet (the repository is local-only);
   Linux arm64 and macOS arm64 artifacts are produced by those workflows.
-- The Homebrew formula's sha256 values are filled from `SHA256SUMS.txt` after the first release;
-  the npm package and MCP Registry entry are published separately. See
-  [docs/RELEASING.md](docs/RELEASING.md).
-- Windows binaries are unsigned until the SignPath Foundation project is configured; signed
-  builds pass Smart App Control, unsigned ones are blocked on machines with it enabled. See
-  [docs/SIGNING.md](docs/SIGNING.md).
+- Not yet published: npm package (`blood-mcp`), container image, MCP Registry entry, and the
+  macOS arm64 release artifact (waiting on a GitHub macOS runner). The Homebrew tap
+  (`ahmed-dev25/homebrew-tap`) carries the Linux formula. See [docs/RELEASING.md](docs/RELEASING.md).
+- Windows binaries are unsigned for this release; Smart App Control blocks unsigned executables
+  on machines with it enabled. Signing via SignPath Foundation is wired into the release
+  workflow but not enabled yet. See [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Quick links
 
