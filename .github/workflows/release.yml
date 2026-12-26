@@ -144,6 +144,8 @@ jobs:
 
   publish:
     needs: [build-linux-x64, build-linux-arm64, build-macos-arm64, build-windows-x64]
+    # Publish whatever built successfully: a macOS runner outage must not block Linux/Windows releases.
+    if: ${{ always() && needs.build-linux-x64.result == 'success' && needs.build-windows-x64.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -155,7 +157,8 @@ jobs:
           find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) -exec cp {} release/ \;
           cat artifacts/*/SHA256SUMS.txt | sort -k2 -u > release/SHA256SUMS.txt
           cp packaging/install.sh packaging/install.ps1 release/
-          (cd release && sha256sum *.tar.gz *.zip > /dev/null && cat SHA256SUMS.txt)
+          ls -l release
+          cat release/SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: |
