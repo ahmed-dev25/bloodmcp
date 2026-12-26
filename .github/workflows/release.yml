@@ -59,7 +59,7 @@ jobs:
           path: release/
 
   build-macos-arm64:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - name: Install Blood 0.0.23
@@ -143,9 +143,7 @@ jobs:
           path: release/
 
   publish:
-    needs: [build-linux-x64, build-linux-arm64, build-macos-arm64, build-windows-x64]
-    # Publish whatever built successfully: a macOS runner outage must not block Linux/Windows releases.
-    if: ${{ always() && needs.build-linux-x64.result == 'success' && needs.build-windows-x64.result == 'success' }}
+    needs: [build-linux-x64, build-linux-arm64, build-windows-x64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -154,8 +152,8 @@ jobs:
       - name: Merge checksums
         run: |
           mkdir -p release
-          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) -exec cp {} release/ \;
-          cat artifacts/*/SHA256SUMS.txt | sort -k2 -u > release/SHA256SUMS.txt
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) -not -path '*/windows-unsigned/*' -exec cp {} release/ \;
+          find artifacts -name SHA256SUMS.txt -not -path '*/windows-unsigned/*' -exec cat {} + | sort -k2 -u > release/SHA256SUMS.txt
           cp packaging/install.sh packaging/install.ps1 release/
           ls -l release
           cat release/SHA256SUMS.txt
@@ -167,3 +165,23 @@ jobs:
             release/SHA256SUMS.txt
             release/install.sh
             release/install.ps1
+
+  publish-macos:
+    needs: [build-macos-arm64, publish]
+    if: ${{ always() && needs.build-macos-arm64.result == 'success' && needs.publish.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-macos-arm64
+          path: macos
+      - name: Add macOS artifact to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          mkdir -p assets
+          gh release download "$tag" --dir assets --clobber
+          cp macos/bloodmcp-macos-arm64.tar.gz assets/
+          (cd assets && sha256sum *.tar.gz *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "$tag" assets/bloodmcp-macos-arm64.tar.gz assets/SHA256SUMS.txt --clobber
