@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-26",
+  "machine": "InstaBox free sandbox: 4 vCPU, 8 GiB RAM, x86-64, Debian 13",
+  "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0",
+  "command": "python3 bench/mcp_bench.py --binary /data/bloodmcp/dist/bloodmcp --compare --rounds 10",
+  "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete); median of 10 runs",
+  "rounds": 10,
+  "results": [
+    {
+      "label": "bloodmcp",
+      "cold_start_ms": 0.5,
+      "cold_start_min_ms": 0.4,
+      "peak_rss_mib": 2.4,
+      "protocol_version": "2025-11-25",
+      "tools_called": 6
+    },
+    {
+      "label": "official-node",
+      "version": "@modelcontextprotocol/server-filesystem@2.6.0",
+      "cold_start_ms": 365.4,
+      "cold_start_min_ms": 344.0,
+      "peak_rss_mib": 102.7,
+      "protocol_version": "2025-11-25",
+      "tools_called": 6
+    },
+    {
+      "label": "rust-mcp-filesystem",
+      "version": "0.5.1",
+      "cold_start_ms": 28.3,
+      "cold_start_min_ms": 24.1,
+      "peak_rss_mib": 53.8,
+      "protocol_version": "2025-11-25",
+      "tools_called": 6
+    }
+  ],
+  "conformance": {
+    "kit": "@modelcontextprotocol/conformance@0.1.16",
+    "transport": "stdio via tests/conformance_bridge.py",
+    "spec_version": "2025-11-25",
+    "applicable_scenarios_passed": ["server-initialize", "ping", "tools-list", "dns-rebinding-protection"],
+    "note": "The other 26 active scenarios require the conformance kit's fixture tools (test_simple_text, resources, prompts, completion, elicitation), which a filesystem-only server does not implement; they are not applicable."
+  }
+}

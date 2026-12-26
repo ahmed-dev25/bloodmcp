@@ -1,0 +1,106 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct TreeNode {
+    pub name: str,
+    pub r#type: str,
+    @std.Json(omit_empty)
+    pub children: Option<Vec<TreeNode>> = .None,
+}
+
+pub fn leaf_name(p: str) -> str {
+    let parts = p.split("/")
+    parts[parts.len() - 1].clone()
+}
+
+fn parent_of(p: str) -> str {
+    try { std.path.parent(p)? } catch { NotFound => "" }
+}
+
+fn pattern_match(name: str, pattern: str) -> bool {
+    if pattern == "**" { return true }
+    if pattern.starts_with("**/") {
+        let rest = pattern[3..]
+        if pattern_match(name, rest) { return true }
+        let par = parent_of(name)
+        if par != "" { return pattern_match(par, pattern) }
+        return false
+    }
+    if pattern.contains("/") {
+        let ppar = parent_of(pattern)
+        let pl = leaf_name(pattern)
+        let npar = parent_of(name)
+        return pattern_match(npar, ppar) && glob_match(leaf_name(name), pl)
+    }
+    glob_match(leaf_name(name), pattern) || glob_match(name, pattern)
+}
+
+fn glob_match(s: str, p: str) -> bool {
+    if p == "" { return s == "" }
+    if p == "*" { return true }
+    if p.starts_with("*") {
+        let rest = p[1..]
+        let i: u64 = 0
+        while i <= s.len() {
+            if glob_match(s[i..], rest) { return true }
+            i += 1
+        }
+        return false
+    }
+    if s == "" { return false }
+    if p.starts_with("?") || p.byte(0) == s.byte(0) {
+        return glob_match(s[1..], p[1..])
+    }
+    false
+}
+
+fn excluded(rel: str, excludes: Vec<str>) -> bool {
+    for pat in excludes {
+        if pattern_match(rel, pat) { return true }
+    }
+    false
+}
+
+pub fn walk_rel(dir: str, base: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found: Vec<str> = []
+    for e in std.sys.Fs.list(dir)? {
+        let full = std.path.join(dir, e.name)
+        let rel = std.path.relative(base, full)
+        found.push(rel)
+        if e.kind is .Dir {
+            let sub = walk_rel(full, base)?
+            for item in sub { found.push(item.clone()) }
+        }
+    }
+    found
+}
+
+pub fn tree_children(dir: str, excludes: Vec<str>) -> Vec<TreeNode> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<TreeNode> = []
+    for e in std.sys.Fs.list(dir)? {
+        if excluded(e.name, excludes) { continue }
+        let full = std.path.join(dir, e.name)
+        if e.kind is .Dir {
+            let kids = tree_children(full, excludes)?
+            out.push(TreeNode { name: e.name.clone(), r#type: "directory", children: .Some(kids) })
+        } else {
+            out.push(TreeNode { name: e.name.clone(), r#type: "file", children: .None })
+        }
+    }
+    out
+}
+
+pub fn tree_json(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let nodes = tree_children(dir, [])?
+    std.json.format_pretty(std.json.encode(nodes))?
+}
+
+pub fn find_matches(base: str, pattern: str, excludes: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all = walk_rel(base, base)?
+    let hits: Vec<str> = []
+    for rel in all {
+        if excluded(rel, excludes) { continue }
+        if pattern_match(rel, pattern) { hits.push(std.path.join(base, rel.clone())) }
+    }
+    hits
+}

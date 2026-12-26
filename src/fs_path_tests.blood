@@ -1,0 +1,43 @@
+namespace bloodmcp
+
+test "inside root" {
+    let roots: Vec<str> = []
+    roots.push("/tmp/allowed")
+    assert is_inside("/tmp/allowed/a.txt", roots)
+    assert is_inside("/tmp/allowed", roots)
+    assert !is_inside("/tmp/allowed2/a.txt", roots)
+    assert !is_inside("/tmp/evil", roots)
+}
+
+test "rejects parent traversal" {
+    let roots: Vec<str> = []
+    roots.push("/tmp/allowed")
+    assert !is_inside("/tmp/allowed/../evil.txt", roots)
+}
+
+test "validate accepts file in root" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/tmp/allowed")?
+        std.sys.write_text("/tmp/allowed/a.txt", "hi")?
+        let roots: Vec<str> = []
+        roots.push("/tmp/allowed")
+        let got = validate("/tmp/allowed/a.txt", roots)?
+        assert got == "/tmp/allowed/a.txt"
+    }
+}
+
+test "validate rejects escape" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/tmp/allowed")?
+        let roots: Vec<str> = []
+        roots.push("/tmp/allowed")
+        let escaped = try {
+            let _ = validate("/tmp/allowed/../evil.txt", roots)?
+            false
+        } catch {
+            PathEscape { .. } => true
+            std.sys.IoError { .. } => false
+        }
+        assert escaped
+    }
+}

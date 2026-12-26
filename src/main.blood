@@ -1,0 +1,54 @@
+namespace bloodmcp
+
+fn allowed_dirs(args: Vec<str>) -> Vec<str> {
+    let dirs: Vec<str> = []
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i]
+        if a == "--allow" && i + 1 < args.len() {
+            dirs.push(std.path.normalize(args[i + 1]))
+            i += 2
+        } else {
+            i += 1
+        }
+    }
+    dirs
+}
+
+fn resolve_roots(dirs: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let roots: Vec<str> = []
+    for d in dirs {
+        let r = try {
+            if std.sys.Fs.exists(d)? { std.sys.Fs.resolve(d)? } else { std.path.normalize(d) }
+        } catch {
+            std.sys.IoError { .. } => std.path.normalize(d)
+        }
+        roots.push(r)
+    }
+    roots
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let argv = std.os.args()
+            let roots = resolve_roots(allowed_dirs(argv))
+            let catalog = fs_catalog()?
+            let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?
+            let runner = mcp.stdio.Runner.new()
+            while runner.next(mut session)? is .Some(event) {
+                match move event {
+                    .CallTool(call) => {
+                        let (id, out) = fs_dispatch(call, roots)
+                        let _ = session.reply_tool(id, move out)
+                    },
+                    _ => (),
+                }
+            }
+            0
+        } catch {
+            mcp.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+            mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+        }
+    }
+}

@@ -1,0 +1,14 @@
+namespace bloodmcp
+
+test "collects allowed dirs" {
+    let a: Vec<str> = []
+    a.push("filesystem")
+    a.push("--allow")
+    a.push("/tmp/a")
+    a.push("--allow")
+    a.push("/tmp/b")
+    let got = allowed_dirs(a)
+    assert got.len() == 2
+    assert got[0] == "/tmp/a"
+    assert got[1] == "/tmp/b"
+}

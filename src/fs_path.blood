@@ -1,0 +1,41 @@
+namespace bloodmcp
+
+/// True when `p` (already normalised) sits inside `root` or equals it.
+fn starts_in(p: str, root: str) -> bool {
+    if p == root { return true }
+    if p.starts_with(root) {
+        let rest = p[root.len()..]
+        return rest.starts_with("/")
+    }
+    false
+}
+
+/// Lexical containment check. Rejects `..` escapes before touching the filesystem.
+pub fn is_inside(p: str, roots: Vec<str>) -> bool {
+    let norm = std.path.normalize(p)
+    for root in roots {
+        let r = std.path.normalize(root)
+        if starts_in(norm, r) { return true }
+    }
+    false
+}
+
+/// Returns the canonical path if it exists and resolves inside `roots`,
+/// otherwise the lexically normalised path (so write tools can create new files).
+pub fn validate(p: str, roots: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, PathEscape } {
+    let norm = std.path.normalize(p)
+    if !is_inside(norm, roots) { fail PathEscape { path: p.clone() } }
+    let resolved = try {
+        let e = std.sys.Fs.exists(norm)?
+        if e { std.sys.Fs.resolve(norm)? } else { norm.clone() }
+    } catch {
+        std.sys.IoError { .. } => norm.clone()
+    }
+    if !is_inside(resolved, roots) { fail PathEscape { path: p.clone() } }
+    resolved
+}
+
+@derive(std.Show)
+pub struct PathEscape {
+    pub path: str
+}

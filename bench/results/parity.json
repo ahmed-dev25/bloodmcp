@@ -1,0 +1,283 @@
+[
+  {
+    "tool": "list_allowed_directories",
+    "args": {},
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Allowed directories:\n<ROOT>"
+    },
+    "official": {
+      "isError": false,
+      "text": "Allowed directories:\n<ROOT>"
+    }
+  },
+  {
+    "tool": "write_file",
+    "args": {
+      "path": "ROOT/a.txt",
+      "content": "hello\nblood\n"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Successfully wrote to <ROOT>/a.txt"
+    },
+    "official": {
+      "isError": false,
+      "text": "Successfully wrote to <ROOT>/a.txt"
+    }
+  },
+  {
+    "tool": "read_text_file",
+    "args": {
+      "path": "ROOT/a.txt"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "hello\nblood"
+    },
+    "official": {
+      "isError": false,
+      "text": "hello\nblood"
+    }
+  },
+  {
+    "tool": "read_text_file",
+    "args": {
+      "path": "ROOT/seed.txt",
+      "head": 2
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "one\ntwo"
+    },
+    "official": {
+      "isError": false,
+      "text": "one\ntwo"
+    }
+  },
+  {
+    "tool": "read_text_file",
+    "args": {
+      "path": "ROOT/seed.txt",
+      "tail": 1
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "three"
+    },
+    "official": {
+      "isError": false,
+      "text": "three"
+    }
+  },
+  {
+    "tool": "append_file",
+    "args": {
+      "path": "ROOT/a.txt",
+      "content": "!"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Successfully appended to <ROOT>/a.txt"
+    },
+    "official": {
+      "isError": false,
+      "text": "Successfully appended to <ROOT>/a.txt"
+    }
+  },
+  {
+    "tool": "edit_file",
+    "args": {
+      "path": "ROOT/a.txt",
+      "edits": [
+        {
+          "oldText": "blood",
+          "newText": "rust"
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```"
+    },
+    "official": {
+      "isError": false,
+      "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```"
+    }
+  },
+  {
+    "tool": "create_directory",
+    "args": {
+      "path": "ROOT/newdir"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Successfully created directory <ROOT>/newdir"
+    },
+    "official": {
+      "isError": false,
+      "text": "Successfully created directory <ROOT>/newdir"
+    }
+  },
+  {
+    "tool": "list_directory",
+    "args": {
+      "path": "ROOT"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[FILE] a.txt\n[DIR] newdir\n[FILE] seed.txt\n[DIR] sub"
+    },
+    "official": {
+      "isError": false,
+      "text": "[FILE] a.txt\n[DIR] newdir\n[FILE] seed.txt\n[DIR] sub"
+    }
+  },
+  {
+    "tool": "list_directory_with_sizes",
+    "args": {
+      "path": "ROOT"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[FILE] a.txt                                12 B\n[DIR] newdir                         \n[FILE] seed.txt                             14 B\n[DIR] sub                            \n\nTotal: 2 files, 2 directories\nCombined size: 26 B"
+    },
+    "official": {
+      "isError": false,
+      "text": "[FILE] a.txt                                12 B\n[DIR] newdir                         \n[FILE] seed.txt                             14 B\n[DIR] sub                            \n\nTotal: 2 files, 2 directories\nCombined size: 26 B"
+    }
+  },
+  {
+    "tool": "directory_tree",
+    "args": {
+      "path": "ROOT/sub"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[]"
+    },
+    "official": {
+      "isError": false,
+      "text": "[]"
+    }
+  },
+  {
+    "tool": "search_files",
+    "args": {
+      "path": "ROOT",
+      "pattern": "*.txt"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "<ROOT>/a.txt\n<ROOT>/seed.txt"
+    },
+    "official": {
+      "isError": false,
+      "text": "<ROOT>/a.txt\n<ROOT>/seed.txt"
+    }
+  },
+  {
+    "tool": "get_file_info",
+    "args": {
+      "path": "ROOT/a.txt"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "size: 12\nisDirectory: false\nisFile: true\npermissions: 664\nhardLinks: 1"
+    },
+    "official": {
+      "isError": false,
+      "text": "size: 12\nisDirectory: false\nisFile: true\npermissions: 664\nhardLinks: 1"
+    }
+  },
+  {
+    "tool": "move_file",
+    "args": {
+      "source": "ROOT/a.txt",
+      "destination": "ROOT/b.txt"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Successfully moved <ROOT>/a.txt to <ROOT>/b.txt"
+    },
+    "official": {
+      "isError": false,
+      "text": "Successfully moved <ROOT>/a.txt to <ROOT>/b.txt"
+    }
+  },
+  {
+    "tool": "copy_file",
+    "args": {
+      "source": "ROOT/b.txt",
+      "destination": "ROOT/c.txt"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Successfully copied <ROOT>/b.txt to <ROOT>/c.txt"
+    },
+    "official": {
+      "isError": false,
+      "text": "Successfully copied <ROOT>/b.txt to <ROOT>/c.txt"
+    }
+  },
+  {
+    "tool": "delete_file",
+    "args": {
+      "path": "ROOT/c.txt"
+    },
+    "match": true,
+    "blood": {
+      "isError": true,
+      "text": "Nothing was deleted: deleting <ROOT>/c.txt needs the user's confirmation, and the server cannot ask for it on this connection (the client does not support form elicitation, or is a 2025-era client over HTTP). The server's operator can allow deleting without confirmation by starting it with --allow-unconfirmed-delete."
+    },
+    "official": {
+      "isError": true,
+      "text": "Nothing was deleted: deleting <ROOT>/c.txt needs the user's confirmation, and the server cannot ask for it on this connection (the client does not support form elicitation, or is a 2025-era client over HTTP). The server's operator can allow deleting without confirmation by starting it with --allow-unconfirmed-delete."
+    }
+  },
+  {
+    "tool": "delete_directory",
+    "args": {
+      "path": "ROOT/newdir"
+    },
+    "match": true,
+    "blood": {
+      "isError": true,
+      "text": "Nothing was deleted: deleting <ROOT>/newdir needs the user's confirmation, and the server cannot ask for it on this connection (the client does not support form elicitation, or is a 2025-era client over HTTP). The server's operator can allow deleting without confirmation by starting it with --allow-unconfirmed-delete."
+    },
+    "official": {
+      "isError": true,
+      "text": "Nothing was deleted: deleting <ROOT>/newdir needs the user's confirmation, and the server cannot ask for it on this connection (the client does not support form elicitation, or is a 2025-era client over HTTP). The server's operator can allow deleting without confirmation by starting it with --allow-unconfirmed-delete."
+    }
+  },
+  {
+    "tool": "read_text_file",
+    "args": {
+      "path": "/etc/passwd"
+    },
+    "match": true,
+    "blood": {
+      "isError": true,
+      "text": "Access denied - path outside allowed directories: /etc/passwd not in <ROOT>"
+    },
+    "official": {
+      "isError": true,
+      "text": "Access denied - path outside allowed directories: /etc/passwd not in <ROOT>"
+    }
+  }
+]

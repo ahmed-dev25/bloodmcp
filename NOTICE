@@ -1,0 +1,7 @@
+bloodmcp — third-party notices
+
+This project plans to depend on `jamesward/blood-mcp` (https://github.com/jamesward/blood-mcp),
+which is licensed under the Apache License, Version 2.0. When that dependency is added,
+its LICENSE and NOTICE files will be included in distributions of this project.
+
+No secrets, telemetry or third-party runtime services are included in this repository.

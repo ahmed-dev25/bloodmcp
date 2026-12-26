@@ -1,0 +1,80 @@
+namespace bloodmcp
+
+pub fn pad_end(s: str, width: u64) -> str {
+    if s.len() >= width { return s.clone() }
+    let out = s.clone()
+    let i: u64 = s.len()
+    while i < width {
+        out.push(" ")
+        i += 1
+    }
+    out
+}
+
+pub fn pad_start(s: str, width: u64) -> str {
+    if s.len() >= width { return s.clone() }
+    let out = ""
+    let i: u64 = s.len()
+    while i < width {
+        out.push(" ")
+        i += 1
+    }
+    out.push(s)
+    out
+}
+
+pub fn format_size(bytes: u64) -> str {
+    if bytes == 0 { return "0 B" }
+    if bytes < 1024 { return "${bytes} B" }
+    let units = ["KB", "MB", "GB", "TB"]
+    let v: f64 = bytes.to_f64() / 1024.0
+    let i: u64 = 1
+    while v >= 1024.0 && i < 4 {
+        v = v / 1024.0
+        i += 1
+    }
+    "${std.text.fmt_f64_fixed(v, 2)} ${units[i - 1]}"
+}
+
+pub fn octal3(n: u64) -> str {
+    let v = n % 512u64
+    let a = v / 64u64
+    let b = (v / 8u64) % 8u64
+    let c = v % 8u64
+    "${a}${b}${c}"
+}
+
+pub fn bool_str(b: bool) -> str {
+    if b { "true" } else { "false" }
+}
+
+/// Simple single-hunk unified diff (git-style) for common agent edits.
+pub fn unified_diff(old: str, new: str, path: str) -> str {
+    let a = old.replace("\r\n", "\n").lines()
+    let b = new.replace("\r\n", "\n").lines()
+    let first: u64 = 0
+    while first < a.len() && first < b.len() && a[first] == b[first] { first += 1 }
+    let last_a: u64 = a.len()
+    let last_b: u64 = b.len()
+    while last_a > first && last_b > first && a[last_a - 1] == b[last_b - 1] {
+        last_a -= 1
+        last_b -= 1
+    }
+    let ctx: u64 = 3
+    let start = if first > ctx { first - ctx } else { 0 }
+    let end_a = if last_a + ctx < a.len() { last_a + ctx } else { a.len() }
+    let end_b = if last_b + ctx < b.len() { last_b + ctx } else { b.len() }
+    let out = "Index: ${path}\n===================================================================\n--- ${path}\toriginal\n+++ ${path}\tmodified\n@@ -${start + 1},${end_a - start} +${start + 1},${end_b - start} @@\n"
+    let body: Vec<str> = []
+    let i: u64 = start
+    while i < first { body.push(" ${a[i]}"); i += 1 }
+    let j: u64 = first
+    while j < last_a { body.push("-${a[j]}"); j += 1 }
+    let k: u64 = first
+    while k < last_b { body.push("+${b[k]}"); k += 1 }
+    let m: u64 = last_a
+    while m < end_a { body.push(" ${a[m]}"); m += 1 }
+    if !new.ends_with("\n") { body.push("\\ No newline at end of file") }
+    let result = "${out}${std.text.join(body, "\n")}\n"
+    "```diff\n${result}```"
+}

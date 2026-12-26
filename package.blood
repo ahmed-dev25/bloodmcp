@@ -1,0 +1,11 @@
+Package {
+    name: "bloodmcp"
+    version: "0.0.1"
+    toolchain: "0.0.23"
+    entry: "bloodmcp.main"
+    caps: [.Stdio, .Fs, .Env]
+    deps: [
+        Dep { name: "mcp", source: .Blood, caps: [] }
+        Dep { name: "mcp.stdio", source: .Blood, caps: [.Stdio] }
+    ]
+}

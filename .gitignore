@@ -1,0 +1,39 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# --- Local-only workspace: tracking docs, notes, logs, scratch ---
+.local/
+*.local.md
+*.private.md
+*.draft.md
+*.scratch.md
+notes/
+tracking/
+devlog/
+implementation/
+STATUS.local.*
+PROGRESS.local.*
+
+# --- Blood / build artifacts ---
+.blood/
+dist/
+bin/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.wasm
+
+# --- Tooling / caches ---
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+*.log
