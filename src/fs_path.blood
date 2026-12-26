@@ -20,17 +20,46 @@ pub fn is_inside(p: str, roots: Vec<str>) -> bool {
     false
 }
 
+fn last_slash(s: str) -> Option<u64> {
+    let i = s.len()
+    while i > 0 {
+        i -= 1
+        if s.byte(i) == 47u8 { return .Some(i) }
+    }
+    .None
+}
+
+/// Resolves symlinks in the existing prefix of `norm` and appends the not-yet-existing tail,
+/// so `/tmp/new` under a `/tmp -> /private/tmp` symlink resolves to `/private/tmp/new`.
+fn resolve_for_check(norm: str) -> str needs { std.sys.Fs } {
+    let cur = norm.clone()
+    let tail = ""
+    loop {
+        let e = try { std.sys.Fs.exists(cur)? } catch { std.sys.IoError { .. } => false }
+        if e {
+            let r = try { std.sys.Fs.resolve(cur)? } catch { std.sys.IoError { .. } => cur.clone() }
+            return "${r}${tail}"
+        }
+        match last_slash(cur) {
+            .Some(i) => {
+                if i == 0 {
+                    let r = try { std.sys.Fs.resolve("/")? } catch { std.sys.IoError { .. } => "/".clone() }
+                    return "${r}${tail}"
+                }
+                tail = "${cur[i..]}${tail}"
+                cur = cur[0..i].clone()
+            },
+            .None => return norm.clone(),
+        }
+    }
+}
+
 /// Returns the canonical path if it exists and resolves inside `roots`,
-/// otherwise the lexically normalised path (so write tools can create new files).
+/// otherwise the canonical existing ancestor plus the remaining tail (so write tools can
+/// create new files). Symlinks are resolved before the containment check.
 pub fn validate(p: str, roots: Vec<str>) -> str needs { std.sys.Fs } fails { std.sys.IoError, PathEscape } {
     let norm = std.path.normalize(p)
-    if !is_inside(norm, roots) { fail PathEscape { path: p.clone() } }
-    let resolved = try {
-        let e = std.sys.Fs.exists(norm)?
-        if e { std.sys.Fs.resolve(norm)? } else { norm.clone() }
-    } catch {
-        std.sys.IoError { .. } => norm.clone()
-    }
+    let resolved = resolve_for_check(norm)
     if !is_inside(resolved, roots) { fail PathEscape { path: p.clone() } }
     resolved
 }

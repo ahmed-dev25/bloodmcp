@@ -64,7 +64,7 @@ def main():
     ap.add_argument("--binary", default="/data/bloodmcp/dist/bloodmcp")
     ap.add_argument("--write-results", default="bench/results/parity.json")
     a = ap.parse_args()
-    base = tempfile.mkdtemp(prefix="bm-parity-")
+    base = os.path.realpath(tempfile.mkdtemp(prefix="bm-parity-"))
     ra, rb = base + "/blood", base + "/official"
     os.makedirs(ra); os.makedirs(rb)
     seed(ra); seed(rb)

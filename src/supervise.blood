@@ -447,12 +447,18 @@ pub fn parse_vmrss_kb(status_text: str) -> u64 {
     0
 }
 
-fn rss_kb(pid: u32) -> u64 needs { std.sys.Fs } {
+fn rss_kb(pid: u32) -> u64 needs { std.sys.Fs, std.sys.Process } {
     let raw = try { std.sys.Fs.read_text("/proc/${pid}/status")? } catch {
-        std.sys.IoError { .. } => return 0
-        std.Malformed { .. } => return 0
+        std.sys.IoError { .. } => "".clone()
+        std.Malformed { .. } => "".clone()
     }
-    parse_vmrss_kb(raw)
+    if raw != "" { return parse_vmrss_kb(raw) }
+    // macOS/BSD: no /proc; ask ps for the resident set size in KiB.
+    let cmd = std.sys.command("ps")
+    cmd.args = ["-o", "rss=", "-p", "${pid}"]
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return 0 }
+    let t = out.stdout.trim()
+    std.num.parse_u64(t.clone()) ?? 0
 }
 
 fn recycle_if_over_memory(mut st: SupState) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
