@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration for the Windows release zip.
+     Upload this as the "windows-zip" artifact configuration in the SignPath project. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="bloodmcp.exe" />
+    <pe-file path="bloodmcp-fetch.exe" />
+  </zip-file>
+</artifact-configuration>

@@ -83,7 +83,7 @@ jobs:
           if ((Get-FileHash blood.zip -Algorithm SHA256).Hash.ToLower() -ne "5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc") { throw "Blood checksum mismatch" }
           Expand-Archive -Path blood.zip -DestinationPath "$env:USERPROFILE\.blood" -Force
           echo "$env:USERPROFILE\.blood\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Build and package
+      - name: Build and package (unsigned)
         shell: pwsh
         run: |
           $env:BLOOD_CC = "C:\Program Files\LLVM\bin\clang.exe"
@@ -92,6 +92,35 @@ jobs:
           blood build -o ..\dist\bloodmcp-fetch.exe
           Pop-Location
           .\scripts\package-release.ps1 -Os windows -Arch x86_64 -BinDir dist -OutDir release
+      - name: Upload unsigned Windows artifact
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned
+          path: release/bloodmcp-windows-x86_64.zip
+      - name: Sign with SignPath Foundation (enabled when SIGNPATH_ORGANIZATION_ID is set)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: bloodmcp
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: windows-zip
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Use signed artifact and refresh checksum
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        shell: pwsh
+        run: |
+          $signed = Get-ChildItem signed -Recurse -Filter 'bloodmcp-windows-x86_64.zip' | Select-Object -First 1
+          if (-not $signed) { throw "signed artifact not found" }
+          Copy-Item $signed.FullName release\bloodmcp-windows-x86_64.zip -Force
+          $hash = (Get-FileHash release\bloodmcp-windows-x86_64.zip -Algorithm SHA256).Hash.ToLower()
+          $sums = @(Get-Content release\SHA256SUMS.txt | Where-Object { $_ -notmatch 'bloodmcp-windows-x86_64\.zip$' })
+          $sums += "$hash  bloodmcp-windows-x86_64.zip"
+          Set-Content release\SHA256SUMS.txt -Value $sums
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows-x86_64

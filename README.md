@@ -169,6 +169,9 @@ python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
 - Release placeholders: `packaging/server.json` and `packaging/homebrew/bloodmcp.rb` use the
   `bloodmcp/bloodmcp` GitHub namespace and must be updated to the real repository before
   publishing. See [docs/RELEASING.md](docs/RELEASING.md).
+- Windows binaries are unsigned until the SignPath Foundation project is configured; signed
+  builds pass Smart App Control, unsigned ones are blocked on machines with it enabled. See
+  [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Quick links
 

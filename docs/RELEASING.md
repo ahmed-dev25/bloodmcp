@@ -50,6 +50,13 @@ Invoke-RestMethod http://127.0.0.1:8802/install.ps1 | Invoke-Expression
 The npm shim can be tested the same way:
 `BLOODMCP_BASE_URL=http://127.0.0.1:8801 BLOODMCP_INSTALL_DIR=/tmp/bm node npm/bin/blood-mcp.js install`.
 
+## Code signing
+
+See [SIGNING.md](SIGNING.md). The Windows release job signs automatically once the SignPath
+Foundation project is configured (`SIGNPATH_ORGANIZATION_ID` variable + `SIGNPATH_API_TOKEN`
+secret); otherwise it publishes the unsigned archive. macOS notarization needs an Apple
+Developer ID and is not wired into the workflow yet.
+
 ## Before publishing
 
 - Replace the `bloodmcp/bloodmcp` GitHub namespace placeholders in `packaging/server.json`,
