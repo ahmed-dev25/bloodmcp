@@ -1,0 +1,89 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct ThinkingArgs {
+    pub thought: str,
+    pub nextThoughtNeeded: bool,
+    pub thoughtNumber: u64,
+    pub totalThoughts: u64,
+    pub isRevision: Option<bool> = .None,
+    pub revisesThought: Option<u64> = .None,
+    pub branchFromThought: Option<u64> = .None,
+    pub branchId: Option<str> = .None,
+    pub needsMoreThoughts: Option<bool> = .None,
+}
+
+@derive(std.Json)
+pub struct ThinkingResult {
+    pub thoughtNumber: u64,
+    pub totalThoughts: u64,
+    pub nextThoughtNeeded: bool,
+    pub branches: Vec<str>,
+    pub thoughtHistoryLength: u64,
+}
+
+pub fn thinking_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let schema = mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"thought":{"type":"string"},"nextThoughtNeeded":{"type":"boolean"},"thoughtNumber":{"type":"integer","minimum":1},"totalThoughts":{"type":"integer","minimum":1},"isRevision":{"type":"boolean"},"revisesThought":{"type":"integer","minimum":1},"branchFromThought":{"type":"integer","minimum":1},"branchId":{"type":"string"},"needsMoreThoughts":{"type":"boolean"}},"required":["thought","nextThoughtNeeded","thoughtNumber","totalThoughts"]}"#)?
+    let tool = mcp.Tool.new(
+        "sequentialthinking",
+        "A detailed tool for dynamic and reflective problem-solving through thoughts.",
+        move schema,
+    )
+    mcp.Catalog.new(tools: [tool])?
+}
+
+pub fn thinking_dispatch(
+    call: mcp.Tool.Call,
+    mut history: Vec<str>,
+    mut branches: Vec<str>,
+) -> (mcp.CallId, mcp.Tool.Result) {
+    let id = call.id.clone()
+    let result = try {
+        if call.name != "sequentialthinking" {
+            return (id, mcp.Tool.Result.error("unknown tool: ${call.name}"))
+        }
+        let a = std.json.decode<ThinkingArgs>(call.arguments_raw)?
+        history.push(a.thought.clone())
+        match a.branchId {
+            .Some(b) => {
+                if !branches.contains(b) { branches.push(b.clone()) }
+            },
+            .None => (),
+        }
+        let out = ThinkingResult {
+            thoughtNumber: a.thoughtNumber,
+            totalThoughts: a.totalThoughts,
+            nextThoughtNeeded: a.nextThoughtNeeded,
+            branches: branches.clone(),
+            thoughtHistoryLength: history.len(),
+        }
+        mcp.Tool.Result.structured(out)?
+    } catch {
+        std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
+        mcp.Error { .. } => mcp.Tool.Result.error("result error")
+    }
+    (id, result)
+}
+
+pub fn serve_thinking() -> u8 needs { std.sys.Stdio } {
+    try {
+        let catalog = thinking_catalog()?
+        let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?
+        let runner = mcp.stdio.Runner.new()
+        let history: Vec<str> = []
+        let branches: Vec<str> = []
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let (id, out) = thinking_dispatch(call, mut history, mut branches)
+                    let _ = session.reply_tool(id, move out)
+                },
+                _ => (),
+            }
+        }
+        0
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+    }
+}
