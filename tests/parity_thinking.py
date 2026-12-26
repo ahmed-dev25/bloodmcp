@@ -44,6 +44,8 @@ def main():
     for p in (pa, pb):
         p.stdin.close(); p.wait(timeout=10)
     print(f"\n{passed}/{len(cases)} cases matched")
+    if passed != len(cases):
+        raise SystemExit(1)
     os.makedirs("bench/results", exist_ok=True)
     with open("bench/results/parity_thinking.json", "w") as f:
         json.dump(results, f, indent=2)

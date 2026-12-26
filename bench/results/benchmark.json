@@ -2,45 +2,53 @@
   "date": "2026-12-26",
   "machine": "InstaBox free sandbox: 4 vCPU, 8 GiB RAM, x86-64, Debian 13",
   "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0",
-  "binary": "dist/bloodmcp (1.4 MiB, all core servers; dist/bloodmcp-fetch 2.1 MiB separate beta binary)",
+  "binary": "dist/bloodmcp (all core servers; dist/bloodmcp-fetch is a separate beta binary)",
   "command": "python3 bench/mcp_bench.py --binary /data/bloodmcp/dist/bloodmcp --compare --rounds 10",
   "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete); median of 10 runs",
   "rounds": 10,
   "results": [
     {
       "label": "bloodmcp",
-      "cold_start_ms": 0.5,
+      "cold_start_ms": 0.8,
       "cold_start_min_ms": 0.5,
-      "peak_rss_mib": 2.9,
+      "peak_rss_mib": 3.2,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     },
     {
       "label": "official-node",
       "version": "@modelcontextprotocol/server-filesystem@2.6.0",
-      "cold_start_ms": 388.5,
-      "cold_start_min_ms": 350.5,
-      "peak_rss_mib": 100.5,
+      "cold_start_ms": 422.0,
+      "cold_start_min_ms": 389.8,
+      "peak_rss_mib": 100.8,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     },
     {
       "label": "rust-mcp-filesystem",
       "version": "0.5.1",
-      "cold_start_ms": 30.0,
-      "cold_start_min_ms": 26.8,
-      "peak_rss_mib": 52.6,
+      "cold_start_ms": 36.9,
+      "cold_start_min_ms": 31.0,
+      "peak_rss_mib": 52.9,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     }
   ],
+  "unit_tests": {
+    "core": "42 passing (blood test)",
+    "fetch": "4 passing (blood test)"
+  },
   "parity": {
-    "filesystem": "18/18 (bench/results/parity.json)",
-    "memory": "11/11 (bench/results/parity_memory.json)",
+    "filesystem": "19/19 (bench/results/parity.json) incl. read_media_file + full content blocks",
+    "memory": "11/11 (bench/results/parity_memory.json) incl. observationCount and skip notices",
     "sequential-thinking": "3/3 (bench/results/parity_thinking.json)",
-    "time": "7/7 (bench/results/parity_time.json)",
-    "git": "8/8 read-only cases (bench/results/parity_git.json)",
-    "fetch": "beta: example.com fetched, private/cleartext refused; simple HTML-to-text (no readability.js)"
+    "time": "9/9 (bench/results/parity_time.json) incl. DST fall-back ambiguity and spring-forward gap",
+    "git": "14/14 (bench/results/parity_git.json) incl. 6 mutation tools",
+    "fetch": "beta: example.com fetched and cleaned (script/style stripped); private addresses refused; 4 unit tests"
+  },
+  "pinning": {
+    "command": "bloodmcp pin --pins pins.json --tools tools.json [--approve]",
+    "demo": "9 memory tools pinned; tampered description reported as CHANGED (description changed) with exit 1"
   },
   "conformance": {
     "kit": "@modelcontextprotocol/conformance@0.1.16",

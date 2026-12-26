@@ -1,0 +1,57 @@
+namespace bloodmcp
+
+test "glob matches star and question mark" {
+    assert glob_match("a.txt", "*.txt")
+    assert glob_match("a.txt", "?.txt")
+    assert !glob_match("ab.txt", "?.txt")
+    assert glob_match("anything", "*")
+    assert !glob_match("a.md", "*.txt")
+}
+
+test "pattern matching against relative paths" {
+    assert pattern_match("a.txt", "*.txt")
+    assert pattern_match("sub/b.md", "**/*.md")
+    assert pattern_match("node_modules/x/y.js", "node_modules")
+    assert !pattern_match("a.txt", "*.md")
+}
+
+test "leaf name and parent" {
+    assert leaf_name("/tmp/a/b.txt") == "b.txt"
+    assert leaf_name("b.txt") == "b.txt"
+    assert parent_of("/tmp/a/b.txt") == "/tmp/a"
+}
+
+test "walk returns relative paths and search returns absolute hits" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/root/sub")?
+        std.sys.write_text("/root/a.txt", "a")?
+        std.sys.write_text("/root/sub/b.md", "b")?
+        let rel = walk_rel("/root", "/root")?
+        assert rel.contains("a.txt")
+        assert rel.contains("sub/b.md")
+        let txt: Vec<str> = []
+        let hits = find_matches("/root", "*.txt", txt)?
+        assert hits.len() == 1
+        assert hits[0] == "/root/a.txt"
+        let md: Vec<str> = []
+        let md_hits = find_matches("/root", "**/*.md", md)?
+        assert md_hits.len() == 1
+        assert md_hits[0] == "/root/sub/b.md"
+    }
+}
+
+test "tree respects depth and exclusions" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/root/sub/deep")?
+        std.sys.write_text("/root/a.txt", "a")?
+        std.sys.write_text("/root/sub/deep/c.txt", "c")?
+        let ex: Vec<str> = []
+        let shallow = tree_children("/root/sub", ex, .Some(1), 1)?
+        assert shallow.len() == 1
+        assert shallow[0].name == "deep"
+        assert shallow[0].children.is_none()
+        let tree = tree_json("/root", ex, .None, true)?
+        assert tree.starts_with("[")
+        assert tree.contains("a.txt")
+    }
+}

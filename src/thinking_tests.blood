@@ -1,0 +1,22 @@
+namespace bloodmcp
+
+test "thinking catalog exposes one tool" {
+    let c = thinking_catalog()?
+    assert c.tools().len() == 1
+    assert c.tools()[0].name == "sequentialthinking"
+}
+
+test "thinking result JSON carries the official fields" {
+    let r = ThinkingResult {
+        thoughtNumber: 2,
+        totalThoughts: 5,
+        nextThoughtNeeded: true,
+        branches: ["b1"],
+        thoughtHistoryLength: 2,
+    }
+    let s = std.json.encode(r)
+    assert s.contains("\"thoughtNumber\":2")
+    assert s.contains("\"totalThoughts\":5")
+    assert s.contains("\"branches\":[\"b1\"]")
+    assert s.contains("\"thoughtHistoryLength\":2")
+}

@@ -1,44 +1,15 @@
 namespace bloodmcp
 
-fn allowed_dirs(args: Vec<str>) -> Vec<str> {
-    let dirs: Vec<str> = []
-    let i: u64 = 1
-    while i < args.len() {
-        let a = args[i]
-        if a == "--allow" && i + 1 < args.len() {
-            dirs.push(std.path.normalize(args[i + 1]))
-            i += 2
-        } else {
-            i += 1
-        }
-    }
-    dirs
-}
-
-fn resolve_roots(dirs: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
-    let roots: Vec<str> = []
-    for d in dirs {
-        let r = try {
-            if std.sys.Fs.exists(d)? { std.sys.Fs.resolve(d)? } else { std.path.normalize(d) }
-        } catch {
-            std.sys.IoError { .. } => std.path.normalize(d)
-        }
-        roots.push(r)
-    }
-    roots
-}
-
 pub fn serve_filesystem() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     try {
-        let argv = std.os.args()
-        let roots = resolve_roots(allowed_dirs(argv))
-        let catalog = fs_catalog()?
+        let opts = parse_fs_args(std.os.args())
+        let catalog = fs_catalog(opts)?
         let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {
                 .CallTool(call) => {
-                    let (id, out) = fs_dispatch(call, roots)
+                    let (id, out) = fs_dispatch(call, opts)
                     let _ = session.reply_tool(id, move out)
                 },
                 _ => (),
@@ -60,7 +31,8 @@ pub fn main() -> u8 {
         if sub == "memory" { return serve_memory() }
         if sub == "time" { return serve_time() }
         if sub == "git" { return serve_git() }
-        std.sys.Stdio.eprintln("usage: bloodmcp <filesystem|sequential-thinking> [args...]")
+        if sub == "pin" { return serve_pin() }
+        std.sys.Stdio.eprintln("usage: bloodmcp <filesystem|memory|sequential-thinking|time|git> [args...]")
         1
     }
 }

@@ -8,10 +8,26 @@ pub struct FetchArgs {
     pub raw: bool = false,
 }
 
+fn strip_blocks(s: str, open: str, close: str) -> str {
+    let out = s.clone()
+    while true {
+        let a = out.find(open) ?? out.len()
+        if a >= out.len() { break }
+        let after = out[a + open.len()..]
+        let b = after.find(close) ?? (after.len() - 1u64)
+        let tail = if b + close.len() <= after.len() { after[b + close.len()..] } else { "" }
+        out = "${out[0..a]} ${tail.clone()}"
+    }
+    out
+}
+
 fn html_to_text(s: str) -> str {
-    let work = s.replace("</p>", "\n").replace("<br>", "\n").replace("<br/>", "\n")
+    let work = strip_blocks(strip_blocks(s, "<script", "</script>"), "<style", "</style>")
+        .replace("<h1>", "\n# ").replace("<h2>", "\n## ").replace("<h3>", "\n### ")
+        .replace("</p>", "\n").replace("<br>", "\n").replace("<br/>", "\n")
         .replace("</div>", "\n").replace("</li>", "\n").replace("</h1>", "\n")
         .replace("</h2>", "\n").replace("</h3>", "\n").replace("</tr>", "\n")
+        .replace("<li>", "- ")
     let pieces = work.split("<")
     let out = ""
     for p in pieces {
@@ -25,13 +41,31 @@ fn html_to_text(s: str) -> str {
     let clean = out.replace("&amp;", "&").replace("&lt;", "<")
         .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
         .replace("&nbsp;", " ")
-    clean.trim()
+    let lines: Vec<str> = []
+    for l in clean.lines() {
+        let t = l.trim()
+        if t != "" { lines.push(t.clone()) }
+    }
+    std.text.join(lines, "\n")
 }
 
 fn slice_chars(s: str, start: u64, max_len: u64) -> str {
-    let a = std.text.floor_char_boundary(s, std.num.min(start, s.len()))
-    let end = std.text.floor_char_boundary(s, std.num.min(a + max_len, s.len()))
-    s[a..end].clone()
+    let ci: u64 = 0
+    let bstart: u64 = s.len()
+    let bend: u64 = s.len()
+    let i: u64 = 0
+    let done = false
+    while i < s.len() && !done {
+        let b: u8 = s.byte(i)
+        if (b & 192u8) != 128u8 {
+            if ci == start { bstart = i }
+            if ci == start + max_len { bend = i; done = true } else { ci += 1 }
+        }
+        i += 1
+    }
+    if start >= ci && bend == s.len() && bstart == s.len() { return "" }
+    if bstart > bend { return "" }
+    s[bstart..bend].clone()
 }
 
 fn fetch_tool() -> mcp.Tool fails { mcp.Error } {

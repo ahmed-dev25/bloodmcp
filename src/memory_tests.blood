@@ -1,0 +1,60 @@
+namespace bloodmcp
+
+test "graph save and load round trip" {
+    provide { std.sys.MemFs } {
+        let g = Graph { entities: [], relations: [] }
+        g.entities.push(Entity { name: "Alice", entityType: "person", observations: ["likes Rust"] })
+        g.entities.push(Entity { name: "Blood", entityType: "project", observations: [] })
+        g.relations.push(Relation { from: "Alice", to: "Blood", relationType: "contributes_to" })
+        save_graph("/mem.jsonl", g)?
+        let loaded = load_graph("/mem.jsonl")?
+        assert loaded.entities.len() == 2
+        assert loaded.entities[0].name == "Alice"
+        assert loaded.entities[0].observations[0] == "likes Rust"
+        assert loaded.relations.len() == 1
+        assert loaded.relations[0].relationType == "contributes_to"
+    }
+}
+
+test "loading a missing file yields an empty graph" {
+    provide { std.sys.MemFs } {
+        let g = load_graph("/nope.jsonl")?
+        assert g.entities.len() == 0
+        assert g.relations.len() == 0
+    }
+}
+
+test "has_relation and touching helpers" {
+    let rels: Vec<Relation> = []
+    rels.push(Relation { from: "A", to: "B", relationType: "knows" })
+    rels.push(Relation { from: "B", to: "C", relationType: "knows" })
+    assert has_relation(rels, Relation { from: "A", to: "B", relationType: "knows" })
+    assert !has_relation(rels, Relation { from: "A", to: "C", relationType: "knows" })
+    let g = Graph { entities: [], relations: [] }
+    g.relations.push(Relation { from: "A", to: "B", relationType: "knows" })
+    let names: Vec<str> = []
+    names.push("B")
+    let hit = touching(g, names)
+    assert hit.len() == 1
+    assert hit[0].from == "A"
+}
+
+test "filter observations by limit" {
+    let obs: Vec<str> = []
+    obs.push("one")
+    obs.push("two")
+    obs.push("three")
+    assert filter_obs(obs, .Some(2)).len() == 2
+    assert filter_obs(obs, .None).len() == 3
+    assert filter_obs(obs, .Some(0)).len() == 0
+}
+
+test "read_entity adds observationCount only when limited" {
+    let e = Entity { name: "Bob", entityType: "person", observations: ["a", "b", "c"] }
+    let full = read_entity(e, .None)
+    assert full.observations.len() == 3
+    assert full.observationCount.is_none()
+    let limited = read_entity(e, .Some(2))
+    assert limited.observations.len() == 2
+    assert limited.observationCount == .Some(3)
+}

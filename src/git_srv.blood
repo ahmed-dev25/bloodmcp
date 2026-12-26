@@ -82,6 +82,16 @@ fn a2(x: str, y: str) -> Vec<str> { let v = a1(x); v.push(y.clone()); v }
 fn a3(x: str, y: str, z: str) -> Vec<str> { let v = a2(x, y); v.push(z.clone()); v }
 fn a4(x: str, y: str, z: str, w: str) -> Vec<str> { let v = a3(x, y, z); v.push(w.clone()); v }
 
+@derive(std.Show)
+pub struct FlagInjection {
+    pub value: str,
+}
+
+fn guard(value: str) -> str fails { FlagInjection } {
+    if value.starts_with("-") { fail FlagInjection { value: value.clone() } }
+    value.clone()
+}
+
 fn run_git(repo: str, args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = std.sys.command("git")
     std.sys.in_dir(mut cmd, repo)
@@ -140,7 +150,7 @@ pub fn git_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs 
                 let args: Vec<str> = []
                 args.push("diff")
                 args.push("-U${a.context_lines}")
-                if a.target != "" { args.push(a.target.clone()) }
+                if a.target != "" { args.push(guard(a.target)?.clone()) }
                 mcp.Tool.Result.text("Diff with ${a.target}:\n${run_git(a.repo_path, args)?}")
             },
             "git_diff_summary" => {
@@ -149,7 +159,7 @@ pub fn git_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs 
                 args.push("diff")
                 args.push("--numstat")
                 if a.scope == "staged" { args.push("--cached") }
-                if a.target != "" { args.push(a.target.clone()) }
+                if a.target != "" { args.push(guard(a.target)?.clone()) }
                 let raw = run_git(a.repo_path, args)?
                 let entries: Vec<str> = []
                 for line in raw.lines() {
@@ -162,18 +172,22 @@ pub fn git_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs 
             },
             "git_commit" => {
                 let a = std.json.decode<CommitArgs>(call.arguments_raw)?
-                mcp.Tool.Result.text(run_git(a.repo_path, a3("commit", "-m", a.message))?)
+                let _ = run_git(a.repo_path, a3("commit", "-m", a.message))?
+                let sha = run_git(a.repo_path, a2("rev-parse", "HEAD"))?
+                mcp.Tool.Result.text("Changes committed successfully with hash ${sha}")
             },
             "git_add" => {
                 let a = std.json.decode<AddArgs>(call.arguments_raw)?
                 let args: Vec<str> = []
                 args.push("add")
-                for f in a.files { args.push(f.clone()) }
-                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+                for f in a.files { args.push(guard(f)?.clone()) }
+                let _ = run_git(a.repo_path, args)?
+                mcp.Tool.Result.text("Files staged successfully")
             },
             "git_reset" => {
                 let a = std.json.decode<RepoArgs>(call.arguments_raw)?
-                mcp.Tool.Result.text(run_git(a.repo_path, a1("reset"))?)
+                let _ = run_git(a.repo_path, a1("reset"))?
+                mcp.Tool.Result.text("All staged changes reset")
             },
             "git_log" => {
                 let a = std.json.decode<LogArgs>(call.arguments_raw)?
@@ -198,27 +212,62 @@ pub fn git_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs 
             },
             "git_create_branch" => {
                 let a = std.json.decode<BranchCreateArgs>(call.arguments_raw)?
+                let base_label = match a.base_branch {
+                    .Some(b) => {
+                        let _ = guard(b)?
+                        let exists = try { let _ = run_git(a.repo_path, a4("rev-parse", "--verify", "--quiet", "refs/heads/${b}"))?; true } catch { std.sys.IoError { .. } => false }
+                        if exists { "'${b}'" } else {
+                            let sha = run_git(a.repo_path, a3("rev-parse", "--short=7", b))?
+                            "commit ${sha}"
+                        }
+                    },
+                    .None => {
+                        try { "'${run_git(a.repo_path, a3("symbolic-ref", "--short", "HEAD"))?}'" } catch { std.sys.IoError { .. } => {
+                            let sha = run_git(a.repo_path, a3("rev-parse", "--short=7", "HEAD"))?
+                            "commit ${sha}"
+                        } }
+                    },
+                }
                 let args: Vec<str> = []
                 args.push("branch")
-                args.push(a.branch_name.clone())
-                match a.base_branch { .Some(b) => args.push(b.clone()), .None => () }
-                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+                args.push(guard(a.branch_name)?.clone())
+                match a.base_branch { .Some(b) => args.push(guard(b)?.clone()), .None => () }
+                let _ = run_git(a.repo_path, args)?
+                mcp.Tool.Result.text("Created branch '${a.branch_name}' from ${base_label}")
             },
             "git_checkout" => {
                 let a = std.json.decode<CheckoutArgs>(call.arguments_raw)?
-                mcp.Tool.Result.text(run_git(a.repo_path, a2("checkout", a.branch_name))?)
+                let name = guard(a.branch_name)?
+                let _ = run_git(a.repo_path, a3("checkout", "--quiet", name))?
+                let msg = try { "Switched to branch '${run_git(a.repo_path, a3("symbolic-ref", "--short", "HEAD"))?}'" } catch { std.sys.IoError { .. } => {
+                    let sha = run_git(a.repo_path, a3("rev-parse", "--short=7", "HEAD"))?
+                    "HEAD is now detached at ${sha}"
+                } }
+                mcp.Tool.Result.text(msg)
             },
             "git_merge" => {
                 let a = std.json.decode<MergeArgs>(call.arguments_raw)?
+                let source = guard(a.source_branch)?
+                let target = try { run_git(a.repo_path, a3("symbolic-ref", "--short", "HEAD"))? } catch { std.sys.IoError { .. } => "HEAD" }
+                let source_sha = run_git(a.repo_path, a2("rev-parse", source))?
                 let args: Vec<str> = []
                 args.push("merge")
-                if a.fast_forward_only { args.push("--ff-only") }
-                args.push(a.source_branch.clone())
-                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+                if a.fast_forward_only { args.push("--ff-only") } else { args.push("--ff") }
+                args.push("--no-edit")
+                args.push(source.clone())
+                let _ = run_git(a.repo_path, args)?
+                let merged = run_git(a.repo_path, a2("rev-parse", "HEAD"))?
+                let short = merged[0..7].clone()
+                let msg = if merged == source_sha {
+                    "Fast-forwarded '${target}' to '${source}' (${short})"
+                } else {
+                    "Merged '${source}' into '${target}' with merge commit ${short}"
+                }
+                mcp.Tool.Result.text(msg)
             },
             "git_show" => {
                 let a = std.json.decode<ShowArgs>(call.arguments_raw)?
-                let raw = run_git(a.repo_path, a3("show", "--date=format:%Y-%m-%d %H:%M:%S %z", a.revision))?
+                let raw = run_git(a.repo_path, a3("show", "--date=format:%Y-%m-%d %H:%M:%S %z", guard(a.revision)?))?
                 let out: Vec<str> = []
                 for line in raw.lines() {
                     if line.starts_with("Date:   ") {
@@ -258,6 +307,7 @@ pub fn git_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs 
     } catch {
         std.sys.IoError { .. } => mcp.Tool.Result.error("git error")
         std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
+        FlagInjection { value } => mcp.Tool.Result.error("Invalid value: ${value} - cannot start with a dash")
     }
     (id, res)
 }

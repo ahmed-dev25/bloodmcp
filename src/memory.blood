@@ -15,9 +15,29 @@ pub struct Relation {
 }
 
 @derive(std.Json)
+pub struct ReadEntity {
+    pub name: str,
+    pub entityType: str,
+    pub observations: Vec<str>,
+    @std.Json(omit_empty)
+    pub observationCount: Option<u64> = .None,
+}
+
+@derive(std.Json)
+pub struct ReadGraph {
+    pub entities: Vec<ReadEntity>,
+    pub relations: Vec<Relation>,
+}
+
+@derive(std.Json)
 pub struct Graph {
     pub entities: Vec<Entity>,
     pub relations: Vec<Relation>,
+}
+
+@derive(std.Show)
+pub struct EntityMissing {
+    pub name: str,
 }
 
 @derive(std.Json)
@@ -151,6 +171,16 @@ fn touching(g: Graph, names: Vec<str>) -> Vec<Relation> {
     out
 }
 
+fn read_entity(e: Entity, limit: Option<u64>) -> ReadEntity {
+    let total: Option<u64> = if limit.is_some() { .Some(e.observations.len()) } else { .None }
+    ReadEntity {
+        name: e.name.clone(),
+        entityType: e.entityType.clone(),
+        observations: filter_obs(e.observations, limit),
+        observationCount: total,
+    }
+}
+
 fn pretty<T: std.Json>(v: T) -> str fails { std.json.Bad } {
     std.json.format_pretty(std.json.encode(v))?
 }
@@ -240,7 +270,10 @@ pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.
                 let results: Vec<ObsResult> = []
                 for item in a.observations {
                     let added: Vec<str> = []
+                    let present = find_entity(g, item.entityName)
+                    if present.is_none() { fail EntityMissing { name: item.entityName.clone() } }
                     for obs in item.contents {
+                        if added.contains(obs) { continue }
                         for e in mut g.entities {
                             if e.name == item.entityName && !e.observations.contains(obs) {
                                 e.observations.push(obs.clone())
@@ -260,6 +293,11 @@ pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.
                 for e in g.entities {
                     if a.entityNames.contains(e.name) { deleted += 1 } else { kept.push(e.clone()) }
                 }
+                let not_found: Vec<str> = []
+                for name in a.entityNames {
+                    if find_entity(g, name).is_some() || not_found.contains(name) { continue }
+                    not_found.push(name.clone())
+                }
                 g.entities = kept
                 let rk: Vec<Relation> = []
                 for r in g.relations {
@@ -267,10 +305,10 @@ pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.
                 }
                 g.relations = rk
                 save_graph(file, g)?
-                let msg = if deleted == a.entityNames.len() {
+                let msg = if not_found.len() == 0 {
                     "Entities deleted successfully"
                 } else {
-                    "Deleted ${deleted} of ${a.entityNames.len()} entities"
+                    "Deleted ${deleted} of ${deleted + not_found.len()} entities. Not found: ${std.text.join(not_found, ", ")}"
                 }
                 mcp.Tool.Result.text(msg)
             },
@@ -304,27 +342,23 @@ pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.
             },
             "read_graph" => {
                 let a = std.json.decode<ReadGraphArgs>(call.arguments_raw)?
-                let ents: Vec<Entity> = []
+                let ents: Vec<ReadEntity> = []
                 for e in g.entities {
                     match a.entityTypes {
                         .Some(types) => { if !types.contains(e.entityType) { continue } },
                         .None => (),
                     }
-                    ents.push(Entity {
-                        name: e.name,
-                        entityType: e.entityType,
-                        observations: filter_obs(e.observations, a.observationLimit),
-                    })
+                    ents.push(read_entity(e, a.observationLimit))
                 }
                 let names: Vec<str> = []
                 for e in ents { names.push(e.name.clone()) }
-                let out = Graph { entities: ents, relations: touching(g, names) }
+                let out = ReadGraph { entities: ents, relations: touching(g, names) }
                 mcp.Tool.Result.text(pretty(out)?)
             },
             "search_nodes" => {
                 let a = std.json.decode<SearchNodesArgs>(call.arguments_raw)?
                 let q = std.text.lower(a.query)
-                let ents: Vec<Entity> = []
+                let ents: Vec<ReadEntity> = []
                 for e in g.entities {
                     if std.text.lower(e.name.clone()).contains(q)
                         || std.text.lower(e.entityType.clone()).contains(q)
@@ -339,31 +373,23 @@ pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.
                             .Some(n) => { if ents.len() >= n { continue } },
                             .None => (),
                         }
-                        ents.push(Entity {
-                            name: e.name,
-                            entityType: e.entityType,
-                            observations: filter_obs(e.observations, a.observationLimit),
-                        })
+                        ents.push(read_entity(e, a.observationLimit))
                     }
                 }
                 let names: Vec<str> = []
                 for e in ents { names.push(e.name.clone()) }
-                let out = Graph { entities: ents, relations: touching(g, names) }
+                let out = ReadGraph { entities: ents, relations: touching(g, names) }
                 mcp.Tool.Result.text(pretty(out)?)
             },
             "open_nodes" => {
                 let a = std.json.decode<OpenNodesArgs>(call.arguments_raw)?
-                let ents: Vec<Entity> = []
+                let ents: Vec<ReadEntity> = []
                 for e in g.entities {
                     if a.names.contains(e.name) {
-                        ents.push(Entity {
-                            name: e.name,
-                            entityType: e.entityType,
-                            observations: filter_obs(e.observations, a.observationLimit),
-                        })
+                        ents.push(read_entity(e, a.observationLimit))
                     }
                 }
-                let out = Graph { entities: ents, relations: touching(g, a.names) }
+                let out = ReadGraph { entities: ents, relations: touching(g, a.names) }
                 mcp.Tool.Result.text(pretty(out)?)
             },
             _ => mcp.Tool.Result.error("unknown tool: ${call.name}"),
@@ -371,6 +397,7 @@ pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.
     } catch {
         std.sys.IoError { .. } => mcp.Tool.Result.error("io error")
         std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
+        EntityMissing { name } => mcp.Tool.Result.error("Entity with name ${name} not found")
     }
     (id, res)
 }

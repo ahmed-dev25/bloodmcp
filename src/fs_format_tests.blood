@@ -1,0 +1,40 @@
+namespace bloodmcp
+
+test "pads strings to width" {
+    assert pad_end("ab", 5) == "ab   "
+    assert pad_end("abcdef", 3) == "abcdef"
+    assert pad_start("12", 5) == "   12"
+    assert pad_start("12345", 5) == "12345"
+}
+
+test "formats sizes like the official server" {
+    assert format_size(0) == "0 B"
+    assert format_size(14) == "14 B"
+    assert format_size(1024) == "1.00 KB"
+    assert format_size(1536) == "1.50 KB"
+    assert format_size(1048576) == "1.00 MB"
+}
+
+test "octal permission digits" {
+    assert octal3(420) == "644"
+    assert octal3(384) == "600"
+    assert octal3(438) == "666"
+}
+
+test "boolean strings" {
+    assert bool_str(true) == "true"
+    assert bool_str(false) == "false"
+}
+
+test "unified diff shows a single hunk" {
+    let d = unified_diff("hello\nblood\n", "hello\nrust\n", "/tmp/a.txt")
+    assert d.starts_with("```diff\n")
+    assert d.contains("-blood")
+    assert d.contains("+rust")
+    assert d.ends_with("```\n\n")
+}
+
+test "unified diff marks a missing trailing newline" {
+    let d = unified_diff("a\nb", "a\nc", "f")
+    assert d.contains("\\ No newline at end of file")
+}

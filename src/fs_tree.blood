@@ -19,6 +19,12 @@ fn parent_of(p: str) -> str {
 
 fn pattern_match(name: str, pattern: str) -> bool {
     if pattern == "**" { return true }
+    if !pattern.contains("*") && !pattern.contains("/") {
+        for seg in name.split("/") {
+            if seg == pattern { return true }
+        }
+        return false
+    }
     if pattern.starts_with("**/") {
         let rest = pattern[3..]
         if pattern_match(name, rest) { return true }
@@ -75,14 +81,22 @@ pub fn walk_rel(dir: str, base: str) -> Vec<str> needs { std.sys.Fs } fails { st
     found
 }
 
-pub fn tree_children(dir: str, excludes: Vec<str>) -> Vec<TreeNode> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn tree_children(dir: str, excludes: Vec<str>, depth: Option<u64>, level: u64) -> Vec<TreeNode> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<TreeNode> = []
     for e in std.sys.Fs.list(dir)? {
         if excluded(e.name, excludes) { continue }
         let full = std.path.join(dir, e.name)
         if e.kind is .Dir {
-            let kids = tree_children(full, excludes)?
-            out.push(TreeNode { name: e.name.clone(), r#type: "directory", children: .Some(kids) })
+            let descend = match depth {
+                .Some(d) => level < d,
+                .None => true,
+            }
+            if descend {
+                let kids = tree_children(full, excludes, depth, level + 1)?
+                out.push(TreeNode { name: e.name.clone(), r#type: "directory", children: .Some(kids) })
+            } else {
+                out.push(TreeNode { name: e.name.clone(), r#type: "directory", children: .None })
+            }
         } else {
             out.push(TreeNode { name: e.name.clone(), r#type: "file", children: .None })
         }
@@ -90,9 +104,10 @@ pub fn tree_children(dir: str, excludes: Vec<str>) -> Vec<TreeNode> needs { std.
     out
 }
 
-pub fn tree_json(dir: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
-    let nodes = tree_children(dir, [])?
-    std.json.format_pretty(std.json.encode(nodes))?
+pub fn tree_json(dir: str, excludes: Vec<str>, depth: Option<u64>, compact: bool) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let nodes = tree_children(dir, excludes, depth, 1)?
+    let encoded = std.json.encode(nodes)
+    if compact { encoded } else { std.json.format_pretty(encoded)? }
 }
 
 pub fn find_matches(base: str, pattern: str, excludes: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {

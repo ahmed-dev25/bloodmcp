@@ -20,6 +20,8 @@ def case(call, i, name, args):
     try:
         return {"isError": bool(res.get("isError", False)), "data": json.loads(text)}
     except Exception:
+        if text.startswith("Error executing tool "):
+            text = text.split(": ", 1)[1] if ": " in text else text
         return {"isError": bool(res.get("isError", False)), "data": text.strip()}
 
 def compare(a, b, tol_sec=5):
@@ -55,6 +57,8 @@ def main():
         ("convert_time", {"source_timezone": "America/New_York", "time": "16:30", "target_timezone": "Asia/Tokyo", "date": "2026-12-26"}),
         ("convert_time", {"source_timezone": "UTC", "time": "09:00", "target_timezone": "Asia/Kathmandu", "date": "2026-06-15"}),
         ("convert_time", {"source_timezone": "Europe/London", "time": "12:00", "target_timezone": "America/Los_Angeles", "date": "2026-07-15"}),
+        ("convert_time", {"source_timezone": "America/New_York", "time": "01:30", "target_timezone": "UTC", "date": "2026-11-01"}),
+        ("convert_time", {"source_timezone": "America/New_York", "time": "02:30", "target_timezone": "UTC", "date": "2026-03-08"}),
         ("get_time_ago", {"timezone": "UTC", "days_ago": 1, "hours_ago": 2}),
     ]
     results = []
@@ -73,6 +77,8 @@ def main():
         p.stdin.close(); p.wait(timeout=10)
     passed = sum(1 for r in results if r["match"])
     print(f"\n{passed}/{len(results)} cases matched")
+    if passed != len(results):
+        raise SystemExit(1)
     os.makedirs(os.path.dirname(a.write_results), exist_ok=True)
     with open(a.write_results, "w") as f:
         json.dump(results, f, indent=2)

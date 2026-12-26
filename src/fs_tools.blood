@@ -55,6 +55,13 @@ pub struct ListSizesArgs {
     pub sortBy: str = "name"
 }
 
+@derive(std.Json)
+pub struct TreeArgs {
+    pub path: str,
+    pub excludePatterns: Vec<str> = [],
+    pub depth: Option<u64> = .None,
+}
+
 fn tool(move name: str, move desc: str, schema: str) -> mcp.Tool fails { mcp.Error } {
     mcp.Tool.new(move name, move desc, mcp.Schema.parse(schema)?)
 }
@@ -63,10 +70,11 @@ fn schema_path() -> str {
     r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"}},"required":["path"]}"#
 }
 
-pub fn fs_catalog() -> mcp.Catalog fails { mcp.Error } {
+pub fn fs_catalog(o: FsOptions) -> mcp.Catalog fails { mcp.Error } {
     let tools: Vec<mcp.Tool> = []
     tools.push(tool("read_file", "Read the complete contents of a file as UTF-8 text (deprecated, use read_text_file).", schema_path())?)
     tools.push(tool("read_text_file", "Read a UTF-8 text file, optionally only the first head or last tail lines.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"},"head":{"type":"integer","minimum":0},"tail":{"type":"integer","minimum":0}},"required":["path"]}"#)?)
+    tools.push(tool("read_media_file", "Read a file and return its bytes as a base64-encoded content block with a MIME type.", schema_path())?)
     tools.push(tool("read_multiple_files", "Read several text files at once.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"paths":{"type":"array","items":{"type":"string"},"minItems":1}},"required":["paths"]}"#)?)
     tools.push(tool("write_file", "Create or overwrite a file with the given text.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"#)?)
     tools.push(tool("append_file", "Append text to a file, creating it if absent.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"#)?)
@@ -74,7 +82,12 @@ pub fn fs_catalog() -> mcp.Catalog fails { mcp.Error } {
     tools.push(tool("create_directory", "Create a directory and any missing parents.", schema_path())?)
     tools.push(tool("list_directory", "List a directory, one [DIR] or [FILE] entry per line.", schema_path())?)
     tools.push(tool("list_directory_with_sizes", "List a directory with file sizes.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"},"sortBy":{"type":"string","enum":["name","size"],"default":"name"}},"required":["path"]}"#)?)
-    tools.push(tool("directory_tree", "Return a JSON tree of a directory.", schema_path())?)
+    let tree_desc = if o.compact_tree {
+        "Return a compact JSON tree of a directory."
+    } else {
+        "Return a pretty-printed JSON tree of a directory."
+    }
+    tools.push(tool("directory_tree", tree_desc, r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"},"excludePatterns":{"type":"array","items":{"type":"string"}},"depth":{"type":"integer","minimum":1}},"required":["path"]}"#)?)
     tools.push(tool("search_files", "Find files whose relative path matches a glob pattern.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"path":{"type":"string"},"pattern":{"type":"string"},"excludePatterns":{"type":"array","items":{"type":"string"}}},"required":["path","pattern"]}"#)?)
     tools.push(tool("get_file_info", "Return metadata about a file or directory.", schema_path())?)
     tools.push(tool("list_allowed_directories", "Return the directories this server may access.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{}}"#)?)
@@ -85,8 +98,20 @@ pub fn fs_catalog() -> mcp.Catalog fails { mcp.Error } {
     mcp.Catalog.new(tools: tools)?
 }
 
-fn read_text(p: str, head: Option<u64>, tail: Option<u64>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+@derive(std.Show)
+pub struct TextReadRefused {
+    pub reason: str,
+}
+
+fn read_text(p: str, head: Option<u64>, tail: Option<u64>) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, TextReadRefused } {
+    let st = std.sys.Fs.stat(p)?
+    if st.len > 4 * 1024 * 1024 && head.is_none() && tail.is_none() {
+        fail TextReadRefused { reason: "File too large to read whole (over 4 MiB); use head or tail." }
+    }
     let raw = std.sys.Fs.read_text(p)?
+    if raw.contains("\0") && head.is_none() && tail.is_none() {
+        fail TextReadRefused { reason: "Cannot read binary file as text; use read_media_file." }
+    }
     let lines = raw.lines()
     let start = head ?? lines.len()
     if start < lines.len() {
@@ -112,23 +137,46 @@ fn list_entries(p: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     std.text.join(out, "\n")
 }
 
-fn list_sizes(p: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+pub struct SizedEntry {
+    pub size: u64,
+    pub line: str,
+}
+
+fn sort_entries_by_size(move items: Vec<SizedEntry>) -> Vec<SizedEntry> {
+    let i: u64 = 1
+    while i < items.len() {
+        let cur = items[i].clone()
+        let j = i
+        while j > 0 && items[j - 1].size < cur.size {
+            items[j] = items[j - 1].clone()
+            j -= 1
+        }
+        items[j] = cur
+        i += 1
+    }
+    items
+}
+
+fn list_sizes(p: str, sort_by: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
     let ents = std.sys.Fs.list(p)?
-    let out: Vec<str> = []
+    let rows: Vec<SizedEntry> = []
     let total_files: u64 = 0
     let total_dirs: u64 = 0
     let total_size: u64 = 0
     for e in ents {
         if e.kind is .Dir {
-            out.push("[DIR] ${pad_end(e.name, 30)} ")
+            rows.push(SizedEntry { size: 0, line: "[DIR] ${pad_end(e.name, 30)} " })
             total_dirs += 1
         } else {
             let st = std.sys.Fs.stat(std.path.join(p, e.name))?
-            out.push("[FILE] ${pad_end(e.name, 30)} ${pad_start(format_size(st.len), 10)}")
+            rows.push(SizedEntry { size: st.len, line: "[FILE] ${pad_end(e.name, 30)} ${pad_start(format_size(st.len), 10)}" })
             total_files += 1
             total_size += st.len
         }
     }
+    let ordered = if sort_by == "size" { sort_entries_by_size(move rows) } else { rows }
+    let out: Vec<str> = []
+    for r in ordered { out.push(r.line.clone()) }
     out.push("")
     out.push("Total: ${total_files} files, ${total_dirs} directories")
     out.push("Combined size: ${format_size(total_size)}")
@@ -141,7 +189,46 @@ fn write_text_mode(p: str, content: str) -> () needs { std.sys.Fs } fails { std.
     std.sys.Fs.write_all(fd, std.bytes.of_str(content).view_of())?
 }
 
-fn delete_gate() -> bool needs { std.sys.Env } {
+fn mime_of(path: str) -> str {
+    let ext = path.split(".")[path.split(".").len() - 1]
+    match ext {
+        "png" => "image/png"
+        "jpg" => "image/jpeg"
+        "jpeg" => "image/jpeg"
+        "gif" => "image/gif"
+        "webp" => "image/webp"
+        "bmp" => "image/bmp"
+        "svg" => "image/svg+xml"
+        "ico" => "image/x-icon"
+        "avif" => "image/avif"
+        "heic" => "image/heic"
+        "mp3" => "audio/mpeg"
+        "wav" => "audio/wav"
+        "ogg" => "audio/ogg"
+        "flac" => "audio/flac"
+        "m4a" => "audio/mp4"
+        "pdf" => "application/pdf"
+        "zip" => "application/zip"
+        "json" => "application/json"
+        "md" => "text/markdown"
+        "txt" => "text/plain"
+        "csv" => "text/csv"
+        "html" => "text/html"
+        _ => "application/octet-stream",
+    }
+}
+
+@derive(std.Show)
+pub struct WriteDenied {}
+
+fn validate_write(p: str, o: FsOptions) -> str needs { std.sys.Fs } fails { std.sys.IoError, PathEscape, WriteDenied } {
+    let r = validate(p, o.roots)?
+    if !write_allowed(o, r.clone()) { fail WriteDenied {} }
+    r
+}
+
+fn delete_gate(o: FsOptions) -> bool needs { std.sys.Env } {
+    if o.allow_unconfirmed_delete { return true }
     match std.sys.Env.var("BLOODMCP_ALLOW_UNCONFIRMED_DELETE") {
         .Some(v) => v == "1" || v == "true",
         .None => false,
@@ -152,8 +239,9 @@ fn delete_refusal(path: str) -> str {
     "Nothing was deleted: deleting ${path} needs the user's confirmation, and the server cannot ask for it on this connection (the client does not support form elicitation, or is a 2025-era client over HTTP). The server's operator can allow deleting without confirmation by starting it with --allow-unconfirmed-delete."
 }
 
-pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Fs, std.sys.Env } {
+pub fn fs_dispatch(call: mcp.Tool.Call, o: FsOptions) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Fs, std.sys.Env } {
     let id = call.id.clone()
+    let roots = o.roots.clone()
     let res = try {
         match call.name {
             "list_allowed_directories" => {
@@ -163,6 +251,20 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
                 let a = std.json.decode<ReadTextArgs>(call.arguments_raw)?
                 let p = validate(a.path, roots)?
                 mcp.Tool.Result.text(read_text(p, a.head, a.tail)?)
+            },
+            "read_media_file" => {
+                let a = std.json.decode<PathArgs>(call.arguments_raw)?
+                let p = validate(a.path, roots)?
+                let bytes = std.sys.Fs.read(p)?
+                let mime = mime_of(p)
+                let data = std.enc.base64_str(bytes.view_of(), std.enc.Base64.Standard)
+                if mime.starts_with("image/") {
+                    mcp.Tool.Result { content: [mcp.Content.Image { data_base64: data, mime_type: mime }] }
+                } else if mime.starts_with("audio/") {
+                    mcp.Tool.Result { content: [mcp.Content.Audio { data_base64: data, mime_type: mime }] }
+                } else {
+                    mcp.Tool.Result { content: [mcp.Content.Resource { resource: mcp.Resource.Contents.Blob { uri: "file://${p}", mime_type: .Some(mime), blob_base64: data } }] }
+                }
             },
             "read_multiple_files" => {
                 let a = std.json.decode<MultiPathsArgs>(call.arguments_raw)?
@@ -175,13 +277,13 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
             },
             "write_file" => {
                 let a = std.json.decode<WriteArgs>(call.arguments_raw)?
-                let p = validate(a.path, roots)?
+                let p = validate_write(a.path, o)?
                 write_text_mode(p, a.content)?
                 mcp.Tool.Result.text("Successfully wrote to ${p}")
             },
             "append_file" => {
                 let a = std.json.decode<WriteArgs>(call.arguments_raw)?
-                let p = validate(a.path, roots)?
+                let p = validate_write(a.path, o)?
                 let old = try { std.sys.Fs.read_text(p)? } catch {
                     std.sys.IoError { .. } => ""
                     std.Malformed { .. } => ""
@@ -191,7 +293,7 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
             },
             "edit_file" => {
                 let a = std.json.decode<EditArgs>(call.arguments_raw)?
-                let p = validate(a.path, roots)?
+                let p = validate_write(a.path, o)?
                 let text = std.sys.Fs.read_text(p)?
                 let updated = text.clone()
                 for e in a.edits {
@@ -203,7 +305,7 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
             },
             "create_directory" => {
                 let a = std.json.decode<PathArgs>(call.arguments_raw)?
-                let p = validate(a.path, roots)?
+                let p = validate_write(a.path, o)?
                 std.sys.Fs.make_dir_all(p)?
                 mcp.Tool.Result.text("Successfully created directory ${p}")
             },
@@ -215,12 +317,12 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
             "list_directory_with_sizes" => {
                 let a = std.json.decode<ListSizesArgs>(call.arguments_raw)?
                 let p = validate(a.path, roots)?
-                mcp.Tool.Result.text(list_sizes(p)?)
+                mcp.Tool.Result.text(list_sizes(p, a.sortBy)?)
             },
             "directory_tree" => {
-                let a = std.json.decode<PathArgs>(call.arguments_raw)?
+                let a = std.json.decode<TreeArgs>(call.arguments_raw)?
                 let p = validate(a.path, roots)?
-                mcp.Tool.Result.text(tree_json(p)?)
+                mcp.Tool.Result.text(tree_json(p, a.excludePatterns, a.depth, o.compact_tree)?)
             },
             "search_files" => {
                 let a = std.json.decode<SearchArgs>(call.arguments_raw)?
@@ -234,33 +336,34 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
                 let st = std.sys.Fs.stat(p)?
                 let isdir = st.kind is .Dir
                 let isfile = st.kind is .File
-                mcp.Tool.Result.text("size: ${st.len}\nisDirectory: ${bool_str(isdir)}\nisFile: ${bool_str(isfile)}\npermissions: ${octal3(st.mode.to_u64())}\nhardLinks: ${st.nlink}")
+                let stamp = js_date(st.modified)
+                mcp.Tool.Result.text("size: ${st.len}\ncreated: ${stamp}\nmodified: ${stamp}\naccessed: ${stamp}\nisDirectory: ${bool_str(isdir)}\nisFile: ${bool_str(isfile)}\npermissions: ${octal3(st.mode.to_u64())}\nhardLinks: ${st.nlink}")
             },
             "move_file" => {
                 let a = std.json.decode<MoveArgs>(call.arguments_raw)?
-                let s = validate(a.source, roots)?
-                let d = validate(a.destination, roots)?
+                let s = validate_write(a.source, o)?
+                let d = validate_write(a.destination, o)?
                 std.sys.Fs.rename(s, d)?
                 mcp.Tool.Result.text("Successfully moved ${s} to ${d}")
             },
             "copy_file" => {
                 let a = std.json.decode<MoveArgs>(call.arguments_raw)?
-                let s = validate(a.source, roots)?
-                let d = validate(a.destination, roots)?
+                let s = validate_write(a.source, o)?
+                let d = validate_write(a.destination, o)?
                 let _ = std.sys.Fs.copy_file_with(s, d, std.sys.CopyOptions {})?
                 mcp.Tool.Result.text("Successfully copied ${s} to ${d}")
             },
             "delete_file" => {
                 let a = std.json.decode<PathArgs>(call.arguments_raw)?
-                let p = validate(a.path, roots)?
-                if !delete_gate() { return (id, mcp.Tool.Result.error(delete_refusal(p))) }
+                let p = validate_write(a.path, o)?
+                if !delete_gate(o) { return (id, mcp.Tool.Result.error(delete_refusal(p))) }
                 std.sys.Fs.remove(p)?
                 mcp.Tool.Result.text("Successfully deleted ${p}")
             },
             "delete_directory" => {
                 let a = std.json.decode<PathArgs>(call.arguments_raw)?
-                let p = validate(a.path, roots)?
-                if !delete_gate() { return (id, mcp.Tool.Result.error(delete_refusal(p))) }
+                let p = validate_write(a.path, o)?
+                if !delete_gate(o) { return (id, mcp.Tool.Result.error(delete_refusal(p))) }
                 std.sys.Fs.remove(p)?
                 mcp.Tool.Result.text("Successfully deleted directory ${p}")
             },
@@ -269,6 +372,8 @@ pub fn fs_dispatch(call: mcp.Tool.Call, roots: Vec<str>) -> (mcp.CallId, mcp.Too
     } catch {
         std.sys.IoError { .. } => mcp.Tool.Result.error("io error")
         PathEscape { path } => mcp.Tool.Result.error("Access denied - path outside allowed directories: ${path} not in ${std.text.join(roots.clone(), ", ")}")
+        WriteDenied { .. } => mcp.Tool.Result.error("write denied by server policy")
+        TextReadRefused { reason } => mcp.Tool.Result.error(reason)
         std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
         std.Malformed { .. } => mcp.Tool.Result.error("invalid UTF-8")
     }

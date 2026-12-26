@@ -24,14 +24,19 @@ pub struct TimeConversionResult {
     pub later_occurrence: Option<LaterOccurrence> = .None,
 }
 
+@derive(std.Show)
+pub struct TimeGap {
+    pub message: str,
+}
+
 @derive(std.Json)
 pub struct CurrentTimeArgs {
-    pub timezone: str = "UTC",
+    pub timezone: Option<str> = .None,
 }
 
 @derive(std.Json)
 pub struct TimeAgoArgs {
-    pub timezone: str = "UTC",
+    pub timezone: Option<str> = .None,
     pub days_ago: u64 = 0,
     pub hours_ago: u64 = 0,
     pub minutes_ago: u64 = 0,
@@ -40,9 +45,9 @@ pub struct TimeAgoArgs {
 
 @derive(std.Json)
 pub struct ConvertTimeArgs {
-    pub source_timezone: str = "UTC",
+    pub source_timezone: Option<str> = .None,
     pub time: str,
-    pub target_timezone: str = "UTC",
+    pub target_timezone: Option<str> = .None,
     pub date: Option<str> = .None,
 }
 
@@ -101,27 +106,69 @@ pub fn time_catalog() -> mcp.Catalog fails { mcp.Error } {
     mcp.Catalog.new(tools: tools)?
 }
 
-pub fn time_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Fs, std.sys.Clock } {
+fn default_zone() -> str needs { std.sys.Env } {
+    match std.sys.Env.var("TZ") {
+        .Some(z) => z
+        .None => "UTC",
+    }
+}
+
+fn conversion_for(
+    wall: i64,
+    src_tz: time.TimeZone,
+    dst_tz: time.TimeZone,
+    src_zone: str,
+    dst_zone: str,
+    src_info: time.ZoneInfo,
+) -> (TimeResult, TimeResult, str) {
+    let dst_info = dst_tz.offset_at(wall - src_info.offset_secs.to_i64())
+    let src_t = std.time.Timestamp { ns: (wall - src_info.offset_secs.to_i64()) * 1_000_000_000i64 }
+    let sdt = src_tz.date_time_at(src_t)
+    let dst_t = dst_tz.date_time_at(src_t)
+    let source = TimeResult {
+        timezone: src_zone.clone(),
+        datetime: "${std.time.format_date(sdt.date)}T${std.time.format_time(sdt.time)}${offset_str(src_info.offset_secs)}",
+        day_of_week: std.time.weekday_long(std.time.weekday(sdt.date)),
+        is_dst: src_info.is_dst,
+    }
+    let target = TimeResult {
+        timezone: dst_zone.clone(),
+        datetime: "${std.time.format_date(dst_t.date)}T${std.time.format_time(dst_t.time)}${offset_str(dst_info.offset_secs)}",
+        day_of_week: std.time.weekday_long(std.time.weekday(dst_t.date)),
+        is_dst: dst_info.is_dst,
+    }
+    (source, target, diff_str(dst_info.offset_secs, src_info.offset_secs))
+}
+
+pub fn time_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Fs, std.sys.Clock, std.sys.Env } {
     let id = call.id.clone()
     let res = try {
         match call.name {
             "get_current_time" => {
                 let a = std.json.decode<CurrentTimeArgs>(call.arguments_raw)?
-                let r = make_time_result(a.timezone, std.sys.Clock.wall())?
+                let zone = match a.timezone { .Some(z) => z
+            .None => default_zone() }
+                let r = make_time_result(zone, std.sys.Clock.wall())?
                 mcp.Tool.Result.structured(r)?
             },
             "get_time_ago" => {
                 let a = std.json.decode<TimeAgoArgs>(call.arguments_raw)?
+                let zone = match a.timezone { .Some(z) => z
+            .None => default_zone() }
                 let span = (a.days_ago * 86400u64) + (a.hours_ago * 3600u64) + (a.minutes_ago * 60u64) + a.seconds_ago
                 let now = std.sys.Clock.wall()
                 let past = std.time.Timestamp { ns: now.ns - span.to_i64() * 1_000_000_000i64 }
-                let r = make_time_result(a.timezone, past)?
+                let r = make_time_result(zone, past)?
                 mcp.Tool.Result.structured(r)?
             },
             "convert_time" => {
                 let a = std.json.decode<ConvertTimeArgs>(call.arguments_raw)?
-                let src_tz = time.load_system(a.source_timezone)?
-                let dst_tz = time.load_system(a.target_timezone)?
+                let src_zone = match a.source_timezone { .Some(z) => z
+            .None => default_zone() }
+                let dst_zone = match a.target_timezone { .Some(z) => z
+            .None => default_zone() }
+                let src_tz = time.load_system(src_zone)?
+                let dst_tz = time.load_system(dst_zone)?
                 let now = std.sys.Clock.wall()
                 let date = match a.date {
                     .Some(d) => std.time.parse_date(d)?
@@ -129,33 +176,27 @@ pub fn time_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs
                 }
                 let hms = parse_hms(a.time)?
                 let wall = (std.time.days_from_civil(date) * 86400i64) + hms.to_i64()
-                let off1 = src_tz.offset_at(wall).offset_secs
-                let utc = wall - off1.to_i64()
-                let off2 = src_tz.offset_at(utc).offset_secs
-                let final_utc = wall - off2.to_i64()
-                let src_info = src_tz.offset_at(final_utc)
-                let dst_info = dst_tz.offset_at(final_utc)
-                let src_t = std.time.Timestamp { ns: final_utc * 1_000_000_000i64 }
-                let dst_t = dst_tz.date_time_at(src_t)
-                let sdt = src_tz.date_time_at(src_t)
-                let source = TimeResult {
-                    timezone: a.source_timezone,
-                    datetime: "${std.time.format_date(sdt.date)}T${std.time.format_time(sdt.time)}${offset_str(src_info.offset_secs)}",
-                    day_of_week: std.time.weekday_long(std.time.weekday(sdt.date)),
-                    is_dst: src_info.is_dst,
+                let resolved = src_tz.resolve_local(wall)
+                let (source, target, diff, later): (TimeResult, TimeResult, str, Option<LaterOccurrence>) = match resolved {
+                    .Unique(info) => {
+                        let (s, t, d) = conversion_for(wall, src_tz, dst_tz, src_zone, dst_zone, info)
+                        (s, t, d, .None)
+                    },
+                    .Ambiguous { earlier, later } => {
+                        let (s, t, d) = conversion_for(wall, src_tz, dst_tz, src_zone, dst_zone, earlier)
+                        let (ls, lt, ld) = conversion_for(wall, src_tz, dst_tz, src_zone, dst_zone, later)
+                        let note = "${a.time} occurs twice in ${src_zone} on ${std.time.format_date(date)} because a clock change repeats it: first at ${s.datetime}, then at ${ls.datetime}. source and target are the first occurrence; this is the second."
+                        (s, t, d, .Some(LaterOccurrence { note, source: ls, target: lt, time_difference: ld }))
+                    },
+                    .Gap { .. } => {
+                        fail TimeGap { message: "Invalid time: ${a.time} does not exist in ${src_zone} on ${std.time.format_date(date)} (skipped by a clock change)" }
+                    },
                 }
-                let target = TimeResult {
-                    timezone: a.target_timezone,
-                    datetime: "${std.time.format_date(dst_t.date)}T${std.time.format_time(dst_t.time)}${offset_str(dst_info.offset_secs)}",
-                    day_of_week: std.time.weekday_long(std.time.weekday(dst_t.date)),
-                    is_dst: dst_info.is_dst,
-                }
-                let diff = diff_str(dst_info.offset_secs, src_info.offset_secs)
                 let out = TimeConversionResult {
                     source,
                     target,
                     time_difference: diff,
-                    later_occurrence: .None,
+                    later_occurrence: later,
                 }
                 mcp.Tool.Result.structured(out)?
             },
@@ -167,12 +208,13 @@ pub fn time_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs
         std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
         std.Malformed { .. } => mcp.Tool.Result.error("invalid date or time")
         std.Overflow { .. } => mcp.Tool.Result.error("time out of range")
+        TimeGap { message } => mcp.Tool.Result.error(message)
         mcp.Error { message, .. } => mcp.Tool.Result.error(message)
     }
     (id, res)
 }
 
-pub fn serve_time() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+pub fn serve_time() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock, std.sys.Env } {
     try {
         let catalog = time_catalog()?
         let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?

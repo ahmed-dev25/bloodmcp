@@ -36,6 +36,17 @@ pub fn format_size(bytes: u64) -> str {
     "${std.text.fmt_f64_fixed(v, 2)} ${units[i - 1]}"
 }
 
+/// Formats a timestamp like JavaScript's Date.toString() in UTC, e.g.
+/// "Sat Dec 26 2026 11:16:50 GMT+0000 (Coordinated Universal Time)".
+pub fn js_date(ts: std.time.Timestamp) -> str {
+    let dt = std.time.utc(ts)
+    let parts = std.time.format_date(dt.date).split("-")
+    let month = std.num.parse_u64(parts[1]) ?? 1
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let wd = std.time.weekday_short(std.time.weekday(dt.date))
+    "${wd} ${months[month - 1]} ${parts[2]} ${parts[0]} ${std.time.format_time(dt.time)} GMT+0000 (Coordinated Universal Time)"
+}
+
 pub fn octal3(n: u64) -> str {
     let v = n % 512u64
     let a = v / 64u64
@@ -76,5 +87,5 @@ pub fn unified_diff(old: str, new: str, path: str) -> str {
     while m < end_a { body.push(" ${a[m]}"); m += 1 }
     if !new.ends_with("\n") { body.push("\\ No newline at end of file") }
     let result = "${out}${std.text.join(body, "\n")}\n"
-    "```diff\n${result}```"
+    "```diff\n${result}```\n\n"
 }

@@ -74,6 +74,8 @@ def main():
     shutil.rmtree(base, ignore_errors=True)
     passed = sum(1 for r in results if r["match"])
     print(f"\n{passed}/{len(results)} cases matched")
+    if passed != len(results):
+        raise SystemExit(1)
     os.makedirs(os.path.dirname(a.write_results), exist_ok=True)
     with open(a.write_results, "w") as f:
         json.dump(results, f, indent=2)

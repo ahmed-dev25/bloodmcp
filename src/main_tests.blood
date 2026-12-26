@@ -1,14 +1,36 @@
 namespace bloodmcp
 
-test "collects allowed dirs" {
-    let a: Vec<str> = []
-    a.push("filesystem")
-    a.push("--allow")
-    a.push("/tmp/a")
-    a.push("--allow")
-    a.push("/tmp/b")
-    let got = allowed_dirs(a)
-    assert got.len() == 2
-    assert got[0] == "/tmp/a"
-    assert got[1] == "/tmp/b"
+test "parses allow and read-only flags" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/tmp/allowed")?
+        let argv: Vec<str> = []
+        argv.push("filesystem")
+        argv.push("--allow")
+        argv.push("/tmp/allowed")
+        argv.push("--read-only")
+        argv.push("--compact-tree")
+        let o = parse_fs_args(argv)
+        assert o.roots.len() == 1
+        assert o.roots[0] == "/tmp/allowed"
+        assert o.read_only
+        assert o.compact_tree
+        assert !write_allowed(o, "/tmp/allowed/a.txt")
+    }
+}
+
+test "parses positional directories and read-only-dir" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/tmp/a")?
+        std.sys.Fs.make_dir_all("/tmp/b")?
+        let argv: Vec<str> = []
+        argv.push("filesystem")
+        argv.push("/tmp/a")
+        argv.push("--read-only-dir")
+        argv.push("/tmp/b")
+        let o = parse_fs_args(argv)
+        assert o.roots.len() == 1
+        assert o.read_only_dirs.len() == 1
+        assert write_allowed(o, "/tmp/a/x.txt")
+        assert !write_allowed(o, "/tmp/b/x.txt")
+    }
 }

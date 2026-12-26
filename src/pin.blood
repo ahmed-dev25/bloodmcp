@@ -1,0 +1,188 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct ToolDef {
+    pub name: str,
+    pub description: Option<str> = .None,
+    pub inputSchema: Option<std.json.Value> = .None,
+}
+
+@derive(std.Json)
+pub struct ToolList {
+    pub tools: Vec<ToolDef>,
+}
+
+@derive(std.Json)
+pub struct PinEntry {
+    pub name: str,
+    pub hash: str,
+    pub description_hash: str,
+    pub schema_hash: str,
+}
+
+@derive(std.Json)
+pub struct Pins {
+    pub version: u64 = 1,
+    pub tools: Vec<PinEntry>,
+}
+
+fn hex_of(bytes: [u8]) -> str {
+    let out = ""
+    for b in bytes {
+        out.push(std.text.fmt_hex_u64(b.to_u64(), 2))
+    }
+    out
+}
+
+fn hash_str(s: str) -> str {
+    let empty: Vec<u8> = []
+    let bytes = if s == "" { empty } else { std.bytes.of_str(s) }
+    hex_of(std.hash.blake3(bytes.view_of()))
+}
+
+fn tool_desc(t: ToolDef) -> str {
+    let d = t.description ?? ""
+    d.clone()
+}
+
+/// Canonical fingerprint of a tool definition (name + description + input schema).
+pub fn tool_hash(t: ToolDef) -> str {
+    let schema = match t.inputSchema {
+        .Some(v) => std.json.encode(v),
+        .None => "null".clone(),
+    }
+    hash_str("${t.name}\n${tool_desc(t)}\n${schema}")
+}
+
+pub fn tool_pin(t: ToolDef) -> PinEntry {
+    let schema = match t.inputSchema {
+        .Some(v) => std.json.encode(v),
+        .None => "null".clone(),
+    }
+    PinEntry {
+        name: t.name.clone(),
+        hash: tool_hash(t),
+        description_hash: hash_str(tool_desc(t)),
+        schema_hash: hash_str(schema),
+    }
+}
+
+fn decode_tools(raw: str) -> Vec<ToolDef> fails { std.json.Bad } {
+    let list = try { std.json.decode<ToolList>(raw)? } catch { std.json.Bad { .. } => {
+        let arr = std.json.decode<Vec<ToolDef>>(raw)?
+        return arr
+    } }
+    list.tools
+}
+
+fn decode_pins(raw: str) -> Pins fails { std.json.Bad } {
+    std.json.decode<Pins>(raw)?
+}
+
+@derive(std.Json)
+pub struct PinReport {
+    pub unchanged: Vec<str>,
+    pub changed: Vec<str>,
+    pub added: Vec<str>,
+    pub removed: Vec<str>,
+}
+
+pub fn pin_check(pins: Pins, tools: Vec<ToolDef>) -> PinReport {
+    let unchanged: Vec<str> = []
+    let changed: Vec<str> = []
+    let added: Vec<str> = []
+    let removed: Vec<str> = []
+    for t in tools {
+        let current = tool_pin(t)
+        let found = false
+        for p in pins.tools {
+            if p.name == current.name {
+                found = true
+                if p.hash == current.hash {
+                    unchanged.push(current.name.clone())
+                } else {
+                    let what = if p.description_hash != current.description_hash && p.schema_hash != current.schema_hash {
+                        "description and schema changed"
+                    } else if p.description_hash != current.description_hash {
+                        "description changed"
+                    } else {
+                        "input schema changed"
+                    }
+                    changed.push("${current.name} (${what})")
+                }
+            }
+        }
+        if !found { added.push(current.name.clone()) }
+    }
+    for p in pins.tools {
+        let still = false
+        for t in tools {
+            if t.name == p.name { still = true }
+        }
+        if !still { removed.push(p.name.clone()) }
+    }
+    PinReport { unchanged, changed, added, removed }
+}
+
+fn arg_value(argv: Vec<str>, flag: str) -> Option<str> {
+    let i: u64 = 0
+    while i + 1 < argv.len() {
+        if argv[i] == flag { return .Some(argv[i + 1].clone()) }
+        i += 1
+    }
+    .None
+}
+
+fn flag_present(argv: Vec<str>, flag: str) -> bool {
+    for a in argv {
+        if a == flag { return true }
+    }
+    false
+}
+
+pub fn serve_pin() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    try {
+        let argv = std.os.args()
+        let pins_path = arg_value(argv, "--pins") ?? "bloodmcp.pins.json"
+        let tools_path = arg_value(argv, "--tools") ?? ""
+        if tools_path == "" {
+            std.sys.Stdio.eprintln("usage: bloodmcp pin --pins pins.json --tools tools.json [--approve]")
+            return 2
+        }
+        let tools = decode_tools(std.sys.Fs.read_text(tools_path)?)?
+        let approve = flag_present(argv, "--approve")
+        if approve {
+            let fresh: Vec<PinEntry> = []
+            for t in tools { fresh.push(tool_pin(t)) }
+            let pins = Pins { version: 1, tools: fresh }
+            std.sys.Fs.write(pins_path, std.bytes.of_str(std.json.format_pretty(std.json.encode(pins))?))?
+            std.sys.Stdio.write_out("Pinned ${pins.tools.len()} tools to ${pins_path}\n")?
+            return 0
+        }
+        let existing_raw = try { std.sys.Fs.read_text(pins_path)? } catch {
+            std.sys.IoError { .. } => ""
+            std.Malformed { .. } => ""
+        }
+        if existing_raw == "" {
+            std.sys.Stdio.eprintln("No pins file at ${pins_path}; run with --approve to create one.")
+            return 2
+        }
+        let pins = decode_pins(existing_raw)?
+        let report = pin_check(pins, tools)
+        for n in report.unchanged { std.sys.Stdio.write_out("ok       ${n}\n")? }
+        for n in report.changed { std.sys.Stdio.write_out("CHANGED  ${n}\n")? }
+        for n in report.added { std.sys.Stdio.write_out("ADDED    ${n}\n")? }
+        for n in report.removed { std.sys.Stdio.write_out("REMOVED  ${n}\n")? }
+        if report.changed.len() + report.added.len() + report.removed.len() > 0 {
+            std.sys.Stdio.eprintln("Tool definitions drifted from the approved pins.")
+            1
+        } else {
+            std.sys.Stdio.write_out("All ${report.unchanged.len()} tools match the approved pins.\n")?
+            0
+        }
+    } catch {
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("pin: io error"); 1 }
+        std.json.Bad { .. } => { std.sys.Stdio.eprintln("pin: invalid JSON"); 1 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("pin: malformed input"); 1 }
+    }
+}

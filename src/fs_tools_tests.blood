@@ -1,0 +1,63 @@
+namespace bloodmcp
+
+test "filesystem catalog exposes 18 tools including read_media_file" {
+    let o = FsOptions {}
+    let c = fs_catalog(o)?
+    assert c.tools().len() == 18
+    let names: Vec<str> = []
+    for t in c.tools() { names.push(t.name.clone()) }
+    assert names.contains("read_media_file")
+    assert names.contains("edit_file")
+    assert names.contains("directory_tree")
+}
+
+test "mime types come from the extension" {
+    assert mime_of("/a/b/photo.png") == "image/png"
+    assert mime_of("x.JPG") == "application/octet-stream"
+    assert mime_of("sound.mp3") == "audio/mpeg"
+    assert mime_of("doc.pdf") == "application/pdf"
+    assert mime_of("noext") == "application/octet-stream"
+}
+
+test "write_allowed respects read-only and read-only dirs" {
+    let o = FsOptions {}
+    o.roots.push("/r")
+    assert write_allowed(o, "/r/a.txt")
+    let o2 = FsOptions {}
+    o2.roots.push("/r")
+    o2.read_only = true
+    assert !write_allowed(o2, "/r/a.txt")
+    let o3 = FsOptions {}
+    o3.roots.push("/r")
+    o3.read_only_dirs.push("/r/ro")
+    assert write_allowed(o3, "/r/a.txt")
+    assert !write_allowed(o3, "/r/ro/x.txt")
+}
+
+test "sizes are sorted largest first" {
+    let items: Vec<SizedEntry> = []
+    items.push(SizedEntry { size: 5, line: "small" })
+    items.push(SizedEntry { size: 50, line: "big" })
+    items.push(SizedEntry { size: 20, line: "mid" })
+    let sorted = sort_entries_by_size(move items)
+    assert sorted[0].line == "big"
+    assert sorted[1].line == "mid"
+    assert sorted[2].line == "small"
+}
+
+test "read_text refuses NUL bytes without head or tail and honours head" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/bin.dat", "abc\0def\nsecond")?
+        let refused = try { let _ = read_text("/bin.dat", .None, .None)?; false } catch {
+            TextReadRefused { .. } => true
+            std.sys.IoError { .. } => false
+            std.Malformed { .. } => false
+        }
+        assert refused
+        let head = read_text("/bin.dat", .Some(1), .None)?
+        assert head == "abc\0def"
+        std.sys.write_text("/lines.txt", "one\ntwo\nthree\n")?
+        assert read_text("/lines.txt", .Some(2), .None)? == "one\ntwo"
+        assert read_text("/lines.txt", .None, .Some(1))? == "three"
+    }
+}

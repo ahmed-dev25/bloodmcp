@@ -1,0 +1,26 @@
+namespace bloodmcp
+
+test "git catalog exposes the official tool names" {
+    let c = git_catalog()?
+    assert c.tools().len() == 15
+    let names: Vec<str> = []
+    for t in c.tools() { names.push(t.name.clone()) }
+    for want in ["git_status", "git_diff_unstaged", "git_diff_staged", "git_diff", "git_diff_summary", "git_commit", "git_add", "git_reset", "git_log", "git_create_branch", "git_checkout", "git_merge", "git_show", "git_branch", "git_remote"] {
+        assert names.contains(want)
+    }
+}
+
+test "guard rejects flag-like values" {
+    assert guard("main")? == "main"
+    assert guard("origin/main")? == "origin/main"
+    let blocked = try { let _ = guard("--exec=evil")?; false } catch { FlagInjection { .. } => true }
+    assert blocked
+}
+
+test "argv helpers build vectors in order" {
+    let v = a3("commit", "-m", "msg")
+    assert v.len() == 3
+    assert v[0] == "commit"
+    assert v[1] == "-m"
+    assert v[2] == "msg"
+}

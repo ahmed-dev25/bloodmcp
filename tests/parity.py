@@ -5,11 +5,16 @@ Each server gets its own identical copy of the fixture root, so mutations do not
 interfere. Outputs are normalised for the root path and volatile timestamps.
 Usage: python3 tests/parity.py --binary /data/bloodmcp/dist/bloodmcp
 """
-import argparse, json, os, shutil, subprocess, tempfile
+import argparse, base64, json, os, shutil, subprocess, tempfile
+
+PNG_1X1 = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
 
 def seed(root):
     os.makedirs(f"{root}/sub", exist_ok=True)
     open(f"{root}/seed.txt", "w").write("one\ntwo\nthree\n")
+    open(f"{root}/seed.png", "wb").write(PNG_1X1)
 
 def start(cmd):
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -31,12 +36,28 @@ def norm(text, root):
         lines.append(l)
     return "\n".join(lines).strip()
 
+VOLATILE = ("last_modified:", "created:", "modified:", "accessed:")
+
+def stable_content(content):
+    # Timestamps differ between two servers writing the same files at different moments.
+    out = []
+    for c in content:
+        c = dict(c)
+        if c.get("type") == "text":
+            c["text"] = "\n".join(l for l in c.get("text", "").splitlines() if not l.startswith(VOLATILE))
+        out.append(c)
+    return out
+
 def case(call, i, name, args, root):
     r = call(i, "tools/call", {"name": name, "arguments": args})
     res = r.get("result", {})
     content = res.get("content", [])
     text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text")
-    return {"isError": bool(res.get("isError", False)), "text": norm(text, root)}
+    return {
+        "isError": bool(res.get("isError", False)),
+        "text": norm(text, root),
+        "content": json.loads(json.dumps(stable_content(content)).replace(root, "<ROOT>")),
+    }
 
 def main():
     ap = argparse.ArgumentParser()
@@ -55,6 +76,7 @@ def main():
         ("read_text_file", {"path": "ROOT/a.txt"}),
         ("read_text_file", {"path": "ROOT/seed.txt", "head": 2}),
         ("read_text_file", {"path": "ROOT/seed.txt", "tail": 1}),
+        ("read_media_file", {"path": "ROOT/seed.png"}),
         ("append_file", {"path": "ROOT/a.txt", "content": "!"}),
         ("edit_file", {"path": "ROOT/a.txt", "edits": [{"oldText": "blood", "newText": "rust"}]}),
         ("create_directory", {"path": "ROOT/newdir"}),
@@ -92,6 +114,8 @@ def main():
     os.makedirs(os.path.dirname(a.write_results), exist_ok=True)
     with open(a.write_results, "w") as f:
         json.dump(results, f, indent=2)
+    if passed != len(results):
+        raise SystemExit(1)
 
 if __name__ == "__main__":
     main()

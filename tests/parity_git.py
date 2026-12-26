@@ -61,9 +61,40 @@ def main():
             print("   official: " + json.dumps(rb)[:350])
     for p in (pa, pb):
         p.stdin.close(); p.wait(timeout=10)
+
+    # Mutation cases on separate identical repos; normalize commit SHAs.
+    import re
+    ma, mb = base + "/mut_a", base + "/mut_b"
+    init_repo(ma); init_repo(mb)
+    pa, ca = start([a.binary, "git"])
+    pb, cb = start(["uvx", "mcp-server-git", "--repository", mb])
+    mut_cases = [
+        ("git_add", {"repo_path": ma, "files": ["a.txt"]}, {"repo_path": mb, "files": ["a.txt"]}),
+        ("git_diff_staged", {"repo_path": ma}, {"repo_path": mb}),
+        ("git_commit", {"repo_path": ma, "message": "second"}, {"repo_path": mb, "message": "second"}),
+        ("git_create_branch", {"repo_path": ma, "branch_name": "feature"}, {"repo_path": mb, "branch_name": "feature"}),
+        ("git_checkout", {"repo_path": ma, "branch_name": "feature"}, {"repo_path": mb, "branch_name": "feature"}),
+        ("git_status", {"repo_path": ma}, {"repo_path": mb}),
+    ]
+    i = 20
+    for name, args_a, args_b in mut_cases:
+        ra, rb = case(ca, i, name, args_a), case(cb, i, name, args_b)
+        i += 1
+        ra["text"] = re.sub(r"\b[0-9a-f]{40}\b", "<SHA>", ra["text"])
+        rb["text"] = re.sub(r"\b[0-9a-f]{40}\b", "<SHA>", rb["text"])
+        ok = ra == rb
+        results.append({"tool": name, "args": args_a, "match": ok, "blood": ra, "official": rb})
+        print(("MATCH    " if ok else "MISMATCH ") + name + " (mutation)")
+        if not ok:
+            print("   blood:    " + json.dumps(ra)[:300])
+            print("   official: " + json.dumps(rb)[:300])
+    pa.stdin.close(); pa.wait(timeout=10)
+    pb.stdin.close(); pb.wait(timeout=10)
     shutil.rmtree(base, ignore_errors=True)
     passed = sum(1 for r in results if r["match"])
     print(f"\n{passed}/{len(results)} cases matched")
+    if passed != len(results):
+        raise SystemExit(1)
     os.makedirs(os.path.dirname(a.write_results), exist_ok=True)
     with open(a.write_results, "w") as f:
         json.dump(results, f, indent=2)
