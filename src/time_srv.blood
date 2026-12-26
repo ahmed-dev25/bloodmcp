@@ -64,8 +64,16 @@ fn offset_str(secs: i32) -> str {
     "${sign}${pad2(h.to_u64())}:${pad2(m.to_u64())}"
 }
 
+/// Loads a timezone; UTC/GMT work everywhere (including Windows, which has no zoneinfo files).
+fn load_zone(zone: str) -> time.TimeZone needs { std.sys.Fs } fails { time.TzError, std.sys.IoError } {
+    if zone == "UTC" || zone == "Etc/UTC" || zone == "GMT" || zone == "Etc/GMT" || zone == "Z" {
+        return time.TimeZone.utc()
+    }
+    time.load_system(zone)?
+}
+
 fn make_time_result(zone: str, t: std.time.Timestamp) -> TimeResult needs { std.sys.Fs } fails { time.TzError, std.sys.IoError } {
-    let tz = time.load_system(zone)?
+    let tz = load_zone(zone)?
     let info = tz.offset_at(t.ns / 1_000_000_000i64)
     let dt = tz.date_time_at(t)
     TimeResult {
@@ -167,8 +175,8 @@ pub fn time_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs
             .None => default_zone() }
                 let dst_zone = match a.target_timezone { .Some(z) => z
             .None => default_zone() }
-                let src_tz = time.load_system(src_zone)?
-                let dst_tz = time.load_system(dst_zone)?
+                let src_tz = load_zone(src_zone)?
+                let dst_tz = load_zone(dst_zone)?
                 let now = std.sys.Clock.wall()
                 let date = match a.date {
                     .Some(d) => std.time.parse_date(d)?
