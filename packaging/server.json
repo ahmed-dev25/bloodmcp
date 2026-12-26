@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.ahmed-dev25/bloodmcp",
   "description": "The six official MCP reference servers (filesystem, memory, sequential-thinking, time, git, fetch) in one tiny native binary, plus tool-definition pinning and a lazy supervisor.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "url": "https://github.com/ahmed-dev25/bloodmcp",
     "source": "github"
@@ -11,7 +11,7 @@
     {
       "registryType": "npm",
       "identifier": "blood-mcp",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "transport": {
         "type": "stdio"
       },

@@ -320,7 +320,7 @@ pub fn main() -> u8 {
                 if a == "--ignore-robots-txt" { ignore_robots = true }
             }
             let catalog = mcp.Catalog.new(tools: [fetch_tool()?])?
-            let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp-fetch", "0.1.0"), move catalog)?
+            let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp-fetch", "0.1.1"), move catalog)?
             let runner = mcp.stdio.Runner.new()
             while runner.next(mut session)? is .Some(event) {
                 match move event {

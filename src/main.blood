@@ -4,7 +4,7 @@ pub fn serve_filesystem() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio }
     try {
         let opts = parse_fs_args(std.os.args())
         let catalog = fs_catalog(opts)?
-        let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.1.0"), move catalog)?
+        let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.1.1"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {
@@ -27,7 +27,7 @@ pub fn main() -> u8 {
         let argv = std.os.args()
         let sub = if argv.len() > 0 { argv[0] } else { "" }
         if sub == "--version" || sub == "-V" || sub == "version" {
-            std.sys.Stdio.write_out("bloodmcp 0.1.0\n") catch { std.sys.IoError { .. } => () }
+            std.sys.Stdio.write_out("bloodmcp 0.1.1\n") catch { std.sys.IoError { .. } => () }
             return 0
         }
         if sub == "sequential-thinking" { return serve_thinking() }

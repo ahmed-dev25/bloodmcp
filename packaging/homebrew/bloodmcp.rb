@@ -3,7 +3,7 @@
 class Bloodmcp < Formula
   desc "The six official MCP reference servers in one tiny native binary"
   homepage "https://github.com/ahmed-dev25/bloodmcp"
-  version "0.1.0"
+  version "0.1.1"
   license "MIT"
 
   on_macos do

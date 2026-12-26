@@ -1,6 +1,6 @@
 {
   "name": "blood-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The six official MCP reference servers (filesystem, memory, sequential-thinking, time, git, fetch) in one tiny native binary, plus tool pinning and a lazy supervisor.",
   "license": "MIT",
   "bin": {
