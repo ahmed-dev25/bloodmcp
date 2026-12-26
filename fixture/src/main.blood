@@ -1,0 +1,336 @@
+/// Test-only MCP conformance fixture server.
+///
+/// Implements the tools, resources, prompts, completions, logging, progress and
+/// server->client requests (sampling, elicitation) that the official MCP conformance kit's
+/// server scenarios exercise. This binary is NOT shipped and is not one of the six servers;
+/// it uses a small raw JSON-RPC stdio loop because first-party pkg/mcp v0.0.23 has no
+/// server->client request helpers or log notifications.
+namespace bloodmcp_fixture
+
+const PNG: str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+const WAV: str = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="
+
+const ELICIT_DEFAULTS: str = r#"{"type":"object","properties":{"name":{"type":"string","default":"John Doe"},"age":{"type":"integer","default":30},"score":{"type":"number","default":95.5},"status":{"type":"string","enum":["active","inactive","pending"],"default":"active"},"verified":{"type":"boolean","default":true}}}"#
+
+const ELICIT_ENUMS: str = r#"{"type":"object","properties":{"untitledSingle":{"type":"string","enum":["option1","option2","option3"]},"titledSingle":{"type":"string","oneOf":[{"const":"value1","title":"First Option"},{"const":"value2","title":"Second Option"},{"const":"value3","title":"Third Option"}]},"legacyEnum":{"type":"string","enum":["opt1","opt2","opt3"],"enumNames":["Option One","Option Two","Option Three"]},"untitledMulti":{"type":"array","items":{"type":"string","enum":["option1","option2","option3"]}},"titledMulti":{"type":"array","items":{"anyOf":[{"const":"value1","title":"First Choice"},{"const":"value2","title":"Second Choice"},{"const":"value3","title":"Third Choice"}]}}}}"#
+
+const ELICIT_USER: str = r#"{"type":"object","properties":{"username":{"type":"string","description":"User's response"},"email":{"type":"string","description":"User's email address"}},"required":["username","email"]}"#
+
+const TOOLS_JSON: str = r##"{"tools":[{"name":"test_simple_text","description":"Returns simple text for testing","inputSchema":{"type":"object","properties":{}}},{"name":"test_image_content","description":"Returns image content for testing","inputSchema":{"type":"object","properties":{}}},{"name":"test_audio_content","description":"Returns audio content for testing","inputSchema":{"type":"object","properties":{}}},{"name":"test_embedded_resource","description":"Returns embedded resource content for testing","inputSchema":{"type":"object","properties":{}}},{"name":"test_multiple_content_types","description":"Returns multiple content types for testing","inputSchema":{"type":"object","properties":{}}},{"name":"test_tool_with_logging","description":"Tool that emits log notifications during execution","inputSchema":{"type":"object","properties":{}}},{"name":"test_tool_with_progress","description":"Tool that emits progress notifications during execution","inputSchema":{"type":"object","properties":{}}},{"name":"test_error_handling","description":"Always returns an error for testing","inputSchema":{"type":"object","properties":{}}},{"name":"test_sampling","description":"Tool that tests sampling capability","inputSchema":{"type":"object","properties":{"prompt":{"type":"string"}},"required":["prompt"]}},{"name":"test_elicitation","description":"Tool that tests elicitation capability","inputSchema":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}},{"name":"test_elicitation_sep1034_defaults","description":"Tool that tests elicitation with default values","inputSchema":{"type":"object","properties":{}}},{"name":"test_elicitation_sep1330_enums","description":"Tool that tests elicitation with enum schemas","inputSchema":{"type":"object","properties":{}}},{"name":"json_schema_2020_12_tool","description":"Tool with JSON Schema 2020-12 features","inputSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","$defs":{"address":{"type":"object","properties":{"street":{"type":"string"},"city":{"type":"string"}}}},"properties":{"name":{"type":"string"},"address":{"$ref":"#/$defs/address"}},"additionalProperties":false}},{"name":"test_reconnection","description":"Closes the SSE connection mid-call, then answers on the resumed stream","inputSchema":{"type":"object","properties":{}}}]}"##
+
+const RESOURCES_JSON: str = r#"{"resources":[{"uri":"test://static-text","name":"Static Text","description":"A static text resource","mimeType":"text/plain"},{"uri":"test://static-binary","name":"Static Binary","description":"A static binary resource","mimeType":"image/png"},{"uri":"test://watched-resource","name":"Watched Resource","description":"A watched resource for subscription testing","mimeType":"text/plain"}]}"#
+
+const TEMPLATES_JSON: str = r#"{"resourceTemplates":[{"uriTemplate":"test://template/{id}/data","name":"Template Data","description":"A template resource","mimeType":"application/json"}]}"#
+
+const PROMPTS_JSON: str = r#"{"prompts":[{"name":"test_simple_prompt","description":"Simple prompt for testing"},{"name":"test_prompt_with_arguments","description":"Parameterized prompt for testing","arguments":[{"name":"arg1","description":"First test argument","required":true},{"name":"arg2","description":"Second test argument","required":true}]},{"name":"test_prompt_with_embedded_resource","description":"Prompt with embedded resource for testing","arguments":[{"name":"resourceUri","description":"URI of resource to embed","required":true}]},{"name":"test_prompt_with_image","description":"Prompt with image for testing"}]}"#
+
+fn write_line(line: str) -> bool needs { std.sys.Stdio } {
+    let payload = "${line}\n"
+    let bytes = std.bytes.of_str(payload)
+    try {
+        std.sys.Stdio.write_out_no_sigpipe(bytes.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+fn stdin_next_line(mut pending: std.bytes.Bytes, mut eof: bool) -> Option<str> needs { std.sys.Stdio } {
+    loop {
+        let view = pending.view_of()
+        let at = std.bytes.find_byte2(view, 0, view.len(), '\n', '\n')
+        if at < view.len() {
+            let lb = std.bytes.Bytes.new()
+            lb.push_bytes(pending.view_range(0, at))
+            let line = lb.into_str_lossy()
+            pending.consume(at + 1)
+            return .Some(line.trim().clone())
+        }
+        if eof {
+            if pending.len() == 0 { return .None }
+            let rb = std.bytes.Bytes.new()
+            rb.push_bytes(pending.view_of())
+            let rest = rb.into_str_lossy()
+            pending.consume(pending.len())
+            return .Some(rest.trim().clone())
+        }
+        let n = std.sys.Stdio.read_in_max(mut pending, 65_536) catch { std.sys.IoError { .. } => 0 }
+        if n == 0 { eof = true }
+    }
+}
+
+fn rpc_result(id_json: str, result_json: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id_json},\"result\":${result_json}}"
+}
+
+fn rpc_error(id_json: str, code: i64, message: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id_json},\"error\":{\"code\":${code},\"message\":${std.json.encode(message)}}}"
+}
+
+fn text_result(text: str) -> str {
+    "{\"content\":[{\"type\":\"text\",\"text\":${std.json.encode(text)}}]}"
+}
+
+fn error_result(text: str) -> str {
+    "{\"content\":[{\"type\":\"text\",\"text\":${std.json.encode(text)}}],\"isError\":true}"
+}
+
+fn field_str(v: std.json.Value, key: str) -> str {
+    let s = (v.get_view(key) ?? std.json.Value.Null).as_str() ?? ""
+    s.clone()
+}
+
+fn nested_str(v: std.json.Value, a: str, b: str) -> str {
+    let inner = v.get_view(a) ?? std.json.Value.Null
+    field_str(inner.clone(), b)
+}
+
+/// Sends a server->client request and waits for the matching response line.
+fn call_client(mut in_buf: std.bytes.Bytes, mut eof: bool, id: u64, method: str, params_json: str) -> std.json.Value needs { std.sys.Stdio } {
+    let id_json = "\"srv-${id}\""
+    let req = "{\"jsonrpc\":\"2.0\",\"id\":${id_json},\"method\":${std.json.encode(method)},\"params\":${params_json}}"
+    if !write_line(req) { return std.json.Value.Null }
+    loop {
+        match stdin_next_line(mut in_buf, mut eof) {
+            .None => return std.json.Value.Null,
+            .Some(line) => {
+                if line == "" { continue }
+                let v = std.json.Value.parse(line.clone()) ?? std.json.Value.Null
+                let matched = false
+                match v.get_view("id") {
+                    .Some(idv) => {
+                        if std.json.encode(idv.clone()) == id_json { matched = true }
+                    },
+                    .None => (),
+                }
+                if matched { return v }
+            },
+        }
+    }
+}
+
+fn notify(method: str, params_json: str) -> bool needs { std.sys.Stdio } {
+    write_line("{\"jsonrpc\":\"2.0\",\"method\":${std.json.encode(method)},\"params\":${params_json}}")
+}
+
+fn log_message(text: str) -> bool needs { std.sys.Stdio } {
+    notify("notifications/message", "{\"level\":\"info\",\"logger\":\"conformance\",\"data\":${std.json.encode(text)}}")
+}
+
+fn progress(token_json: str, value: u64, total: u64) -> bool needs { std.sys.Stdio } {
+    notify("notifications/progress", "{\"progressToken\":${token_json},\"progress\":${value},\"total\":${total}}")
+}
+
+fn elicit_text(prefix: str, resp: std.json.Value) -> str {
+    let result = (resp.get_view("result") ?? std.json.Value.Null).clone()
+    let action = field_str(result.clone(), "action")
+    let content = (result.get_view("content") ?? std.json.Value.Null).clone()
+    "${prefix}: action=${action}, content=${std.json.encode(content)}"
+}
+
+fn client_error_text(resp: std.json.Value) -> str {
+    let err = (resp.get_view("error") ?? std.json.Value.Null).clone()
+    let msg = field_str(err, "message")
+    if msg == "" { "client returned no result".clone() } else { msg }
+}
+
+pub fn completion_values(prefix: str) -> Vec<str> {
+    let all: Vec<str> = ["paris", "park", "party"]
+    let out: Vec<str> = []
+    for v in all {
+        if v.starts_with(prefix) { out.push(v.clone()) }
+    }
+    out
+}
+
+fn completion_json(prefix: str) -> str {
+    let vals = completion_values(prefix)
+    let parts: Vec<str> = []
+    for v in vals { parts.push(std.json.encode(v)) }
+    "{\"completion\":{\"values\":[${std.text.join(parts, ",")}],\"total\":${vals.len()},\"hasMore\":false}}"
+}
+
+fn handle_tools_call(mut in_buf: std.bytes.Bytes, mut eof: bool, mut srv_id: u64, id_json: str, params: std.json.Value) -> str needs { std.sys.Stdio, std.sys.Clock } {
+    let name = field_str(params.clone(), "name")
+    let args = (params.get_view("arguments") ?? std.json.Value.Null).clone()
+    let meta = (params.get_view("_meta") ?? std.json.Value.Null).clone()
+    match name {
+        "test_simple_text" => rpc_result(id_json, text_result("This is a simple text response for testing.")),
+        "test_image_content" => rpc_result(id_json, "{\"content\":[{\"type\":\"image\",\"data\":\"${PNG}\",\"mimeType\":\"image/png\"}]}"),
+        "test_audio_content" => rpc_result(id_json, "{\"content\":[{\"type\":\"audio\",\"data\":\"${WAV}\",\"mimeType\":\"audio/wav\"}]}"),
+        "test_embedded_resource" => rpc_result(id_json, "{\"content\":[{\"type\":\"resource\",\"resource\":{\"uri\":\"test://embedded-resource\",\"mimeType\":\"text/plain\",\"text\":\"This is an embedded resource content.\"}}]}"),
+        "test_multiple_content_types" => rpc_result(id_json, "{\"content\":[{\"type\":\"text\",\"text\":\"Multiple content types test:\"},{\"type\":\"image\",\"data\":\"${PNG}\",\"mimeType\":\"image/png\"},{\"type\":\"resource\",\"resource\":{\"uri\":\"test://mixed-content-resource\",\"mimeType\":\"application/json\",\"text\":\"{\\\"test\\\":\\\"data\\\",\\\"value\\\":123}\"}}]}"),
+        "test_tool_with_logging" => {
+            let _ = log_message("Tool execution started")
+            std.sys.Clock.sleep(std.time.millis(50))
+            let _ = log_message("Tool processing data")
+            std.sys.Clock.sleep(std.time.millis(50))
+            let _ = log_message("Tool execution completed")
+            rpc_result(id_json, text_result("Logging test completed successfully."))
+        },
+        "test_tool_with_progress" => {
+            match meta.get_view("progressToken") {
+                .Some(tok) => {
+                    let token_json = std.json.encode(tok.clone())
+                    let _ = progress(token_json.clone(), 0, 100)
+                    std.sys.Clock.sleep(std.time.millis(50))
+                    let _ = progress(token_json.clone(), 50, 100)
+                    std.sys.Clock.sleep(std.time.millis(50))
+                    let _ = progress(token_json.clone(), 100, 100)
+                },
+                .None => {
+                    std.sys.Clock.sleep(std.time.millis(50))
+                    std.sys.Clock.sleep(std.time.millis(50))
+                },
+            }
+            rpc_result(id_json, text_result("Progress test completed successfully."))
+        },
+        "test_error_handling" => rpc_result(id_json, error_result("This tool intentionally returns an error for testing")),
+        "test_sampling" => {
+            let prompt = field_str(args.clone(), "prompt")
+            let p = "{\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":${std.json.encode(prompt)}}}],\"maxTokens\":100}"
+            srv_id += 1
+            let resp = call_client(mut in_buf, mut eof, srv_id, "sampling/createMessage", p)
+            if resp.get_view("error").is_some() {
+                rpc_result(id_json, error_result("Sampling failed: ${client_error_text(resp)}"))
+            } else {
+                let result = (resp.get_view("result") ?? std.json.Value.Null).clone()
+                let content = (result.get_view("content") ?? std.json.Value.Null).clone()
+                let sampled = field_str(content, "text")
+                rpc_result(id_json, text_result("LLM response: ${sampled}"))
+            }
+        },
+        "test_elicitation" => {
+            let message = field_str(args.clone(), "message")
+            let p = "{\"message\":${std.json.encode(message)},\"requestedSchema\":${ELICIT_USER}}"
+            srv_id += 1
+            let resp = call_client(mut in_buf, mut eof, srv_id, "elicitation/create", p)
+            if resp.get_view("error").is_some() {
+                rpc_result(id_json, error_result("Elicitation failed: ${client_error_text(resp)}"))
+            } else {
+                rpc_result(id_json, text_result(elicit_text("User response", resp)))
+            }
+        },
+        "test_elicitation_sep1034_defaults" => {
+            let p = "{\"message\":\"Please provide your information\",\"requestedSchema\":${ELICIT_DEFAULTS}}"
+            srv_id += 1
+            let resp = call_client(mut in_buf, mut eof, srv_id, "elicitation/create", p)
+            if resp.get_view("error").is_some() {
+                rpc_result(id_json, error_result("Elicitation failed: ${client_error_text(resp)}"))
+            } else {
+                rpc_result(id_json, text_result(elicit_text("Elicitation completed", resp)))
+            }
+        },
+        "test_elicitation_sep1330_enums" => {
+            let p = "{\"message\":\"Please select options\",\"requestedSchema\":${ELICIT_ENUMS}}"
+            srv_id += 1
+            let resp = call_client(mut in_buf, mut eof, srv_id, "elicitation/create", p)
+            if resp.get_view("error").is_some() {
+                rpc_result(id_json, error_result("Elicitation failed: ${client_error_text(resp)}"))
+            } else {
+                rpc_result(id_json, text_result(elicit_text("Elicitation completed", resp)))
+            }
+        },
+        "json_schema_2020_12_tool" => rpc_result(id_json, text_result("JSON Schema 2020-12 tool called successfully.")),
+        "test_reconnection" => {
+            std.sys.Clock.sleep(std.time.millis(50))
+            rpc_result(id_json, text_result("Reconnection test completed successfully."))
+        },
+        _ => rpc_error(id_json, -32602, "Unknown tool: ${name}"),
+    }
+}
+
+fn handle_resources_read(id_json: str, params: std.json.Value) -> str {
+    let uri = field_str(params, "uri")
+    if uri == "test://static-text" {
+        return rpc_result(id_json, "{\"contents\":[{\"uri\":\"test://static-text\",\"mimeType\":\"text/plain\",\"text\":\"This is the content of the static text resource.\"}]}")
+    }
+    if uri == "test://static-binary" {
+        return rpc_result(id_json, "{\"contents\":[{\"uri\":\"test://static-binary\",\"mimeType\":\"image/png\",\"blob\":\"${PNG}\"}]}")
+    }
+    if uri == "test://watched-resource" {
+        return rpc_result(id_json, "{\"contents\":[{\"uri\":\"test://watched-resource\",\"mimeType\":\"text/plain\",\"text\":\"Watched resource content.\"}]}")
+    }
+    if uri.starts_with("test://template/") && uri.ends_with("/data") && uri.len() > 21 {
+        let id = uri[16..uri.len() - 5].clone()
+        let text = "{\"id\":\"${id}\",\"templateTest\":true,\"data\":\"Data for ID: ${id}\"}"
+        return rpc_result(id_json, "{\"contents\":[{\"uri\":${std.json.encode(uri)},\"mimeType\":\"application/json\",\"text\":${std.json.encode(text)}}]}")
+    }
+    rpc_error(id_json, -32002, "Resource not found: ${uri}")
+}
+
+fn handle_prompts_get(id_json: str, params: std.json.Value) -> str {
+    let name = field_str(params.clone(), "name")
+    let args = (params.get_view("arguments") ?? std.json.Value.Null).clone()
+    match name {
+        "test_simple_prompt" => rpc_result(id_json, "{\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":\"This is a simple prompt for testing.\"}}]}"),
+        "test_prompt_with_arguments" => {
+            let a1 = field_str(args.clone(), "arg1")
+            let a2 = field_str(args.clone(), "arg2")
+            let text = "Prompt with arguments: arg1='${a1}', arg2='${a2}'"
+            rpc_result(id_json, "{\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":${std.json.encode(text)}}}]}")
+        },
+        "test_prompt_with_embedded_resource" => {
+            let mut_uri = field_str(args.clone(), "resourceUri")
+            let uri = if mut_uri == "" { "test://static-text".clone() } else { mut_uri }
+            rpc_result(id_json, "{\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"resource\",\"resource\":{\"uri\":${std.json.encode(uri)},\"mimeType\":\"text/plain\",\"text\":\"Embedded resource content for testing.\"}}},{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":\"Please process the embedded resource above.\"}}]}")
+        },
+        "test_prompt_with_image" => rpc_result(id_json, "{\"messages\":[{\"role\":\"user\",\"content\":{\"type\":\"image\",\"data\":\"${PNG}\",\"mimeType\":\"image/png\"}},{\"role\":\"user\",\"content\":{\"type\":\"text\",\"text\":\"Please analyze the image above.\"}}]}"),
+        _ => rpc_error(id_json, -32602, "Unknown prompt: ${name}"),
+    }
+}
+
+fn handle_request(mut in_buf: std.bytes.Bytes, mut eof: bool, mut srv_id: u64, id_json: str, method: str, params: std.json.Value) -> str needs { std.sys.Stdio, std.sys.Clock } {
+    match method {
+        "initialize" => {
+            let requested = field_str(params, "protocolVersion")
+            let version = if requested == "2025-06-18" { "2025-06-18".clone() } else { "2025-11-25".clone() }
+            rpc_result(id_json, "{\"protocolVersion\":\"${version}\",\"capabilities\":{\"tools\":{\"listChanged\":true},\"resources\":{\"subscribe\":true,\"listChanged\":true},\"prompts\":{\"listChanged\":true},\"completions\":{},\"logging\":{}},\"serverInfo\":{\"name\":\"bloodmcp-conformance\",\"version\":\"0.1.0\"}}")
+        },
+        "ping" => rpc_result(id_json, "{}"),
+        "logging/setLevel" => rpc_result(id_json, "{}"),
+        "tools/list" => rpc_result(id_json, TOOLS_JSON),
+        "tools/call" => handle_tools_call(mut in_buf, mut eof, mut srv_id, id_json, params),
+        "resources/list" => rpc_result(id_json, RESOURCES_JSON),
+        "resources/templates/list" => rpc_result(id_json, TEMPLATES_JSON),
+        "resources/read" => handle_resources_read(id_json, params),
+        "resources/subscribe" => rpc_result(id_json, "{}"),
+        "resources/unsubscribe" => rpc_result(id_json, "{}"),
+        "prompts/list" => rpc_result(id_json, PROMPTS_JSON),
+        "prompts/get" => handle_prompts_get(id_json, params),
+        "completion/complete" => {
+            let argument = (params.get_view("argument") ?? std.json.Value.Null).clone()
+            let value = field_str(argument, "value")
+            rpc_result(id_json, completion_json(value))
+        },
+        _ => rpc_error(id_json, -32601, "Method not found: ${method}"),
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let in_buf = std.bytes.Bytes.new()
+        let eof = false
+        let srv_id: u64 = 0
+        while !eof {
+            match stdin_next_line(mut in_buf, mut eof) {
+                .None => break,
+                .Some(line) => {
+                    if line != "" {
+                        let v = std.json.Value.parse(line.clone()) ?? std.json.Value.Null
+                        let method_opt = v.get_view("method")
+                        let id_opt = v.get_view("id")
+                        if method_opt.is_some() && id_opt.is_some() {
+                            let method = (method_opt ?? std.json.Value.Null).as_str() ?? ""
+                            let id_json = std.json.encode((id_opt ?? std.json.Value.Null).clone())
+                            let params = (v.get_view("params") ?? std.json.Value.Null).clone()
+                            let out = handle_request(mut in_buf, mut eof, mut srv_id, id_json, method.clone(), params)
+                            if !write_line(out) { break }
+                        }
+                    }
+                },
+            }
+        }
+        0
+    }
+}

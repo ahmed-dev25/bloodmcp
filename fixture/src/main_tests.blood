@@ -1,0 +1,55 @@
+namespace bloodmcp_fixture
+
+test "completion filters by prefix" {
+    assert completion_values("par").len() == 3
+    assert completion_values("park").len() == 1
+    assert completion_values("zzz").len() == 0
+    let j = completion_json("par")
+    assert j.contains("\"values\":[\"paris\",\"park\",\"party\"]")
+    assert j.contains("\"total\":3")
+}
+
+test "elicit_text formats action and content" {
+    let resp = std.json.Value.parse(r#"{"jsonrpc":"2.0","id":"srv-1","result":{"action":"accept","content":{"username":"testuser","email":"test@example.com"}}}"#)?
+    let t = elicit_text("User response", resp)
+    assert t.starts_with("User response: action=accept, content=")
+    assert t.contains("\"username\":\"testuser\"")
+}
+
+test "resources read returns text, binary and template contents" {
+    let p = std.json.Value.parse(r#"{"uri":"test://static-text"}"#)?
+    let r = handle_resources_read("1", p)
+    assert r.contains("This is the content of the static text resource.")
+    let p2 = std.json.Value.parse(r#"{"uri":"test://template/123/data"}"#)?
+    let r2 = handle_resources_read("2", p2)
+    assert r2.contains("Data for ID: 123")
+    let p3 = std.json.Value.parse(r#"{"uri":"test://nope"}"#)?
+    let r3 = handle_resources_read("3", p3)
+    assert r3.contains("-32002")
+}
+
+test "prompts get substitutes arguments and embeds resources" {
+    let p = std.json.Value.parse(r#"{"name":"test_prompt_with_arguments","arguments":{"arg1":"testValue1","arg2":"testValue2"}}"#)?
+    let r = handle_prompts_get("1", p)
+    assert r.contains("Prompt with arguments: arg1='testValue1', arg2='testValue2'")
+    let p2 = std.json.Value.parse(r#"{"name":"test_prompt_with_embedded_resource","arguments":{"resourceUri":"test://example-resource"}}"#)?
+    let r2 = handle_prompts_get("2", p2)
+    assert r2.contains("\"type\":\"resource\"")
+    assert r2.contains("test://example-resource")
+    assert r2.contains("Embedded resource content for testing.")
+}
+
+test "tool result helpers" {
+    let ok = text_result("hi \"there\"")
+    assert ok == "{\"content\":[{\"type\":\"text\",\"text\":\"hi \\\"there\\\"\"}]}"
+    let err = error_result("boom")
+    assert err.contains("\"isError\":true")
+}
+
+test "tools list JSON is single-line and keeps JSON Schema 2020-12 keywords" {
+    assert !TOOLS_JSON.contains("\n")
+    assert TOOLS_JSON.contains("\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\"")
+    assert TOOLS_JSON.contains("\"$$defs\"")
+    assert TOOLS_JSON.contains("\"additionalProperties\":false")
+    assert TOOLS_JSON.contains("\"$$ref\":\"#/$$defs/address\"")
+}

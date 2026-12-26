@@ -1,0 +1,260 @@
+{
+  "kit": "@modelcontextprotocol/conformance@0.1.16",
+  "binary": "/data/bloodmcp/dist/bloodmcp-fixture",
+  "scenarios": [
+    {
+      "scenario": "server-initialize",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "logging-set-level",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "ping",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "completion-complete",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-list",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-simple-text",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-image",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-audio",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-embedded-resource",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-mixed-content",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-with-logging",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-error",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-with-progress",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-sampling",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "tools-call-elicitation",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "json-schema-2020-12",
+      "passed": 4,
+      "total": 4,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "elicitation-sep1034-defaults",
+      "passed": 5,
+      "total": 5,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "elicitation-sep1330-enums",
+      "passed": 5,
+      "total": 5,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "resources-list",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "resources-read-text",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "resources-read-binary",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "resources-templates-read",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "resources-subscribe",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "resources-unsubscribe",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "prompts-list",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "prompts-get-simple",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "prompts-get-with-args",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "prompts-get-embedded-resource",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "prompts-get-with-image",
+      "passed": 1,
+      "total": 1,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    },
+    {
+      "scenario": "dns-rebinding-protection",
+      "passed": 2,
+      "total": 2,
+      "failed": 0,
+      "warnings": 0,
+      "ok": true
+    }
+  ],
+  "transport_only": [
+    {
+      "scenario": "server-sse-polling",
+      "failed": 0,
+      "warnings": 3,
+      "note": "transport-level (HTTP bridge), not a stdio server scenario"
+    },
+    {
+      "scenario": "server-sse-multiple-streams",
+      "failed": 0,
+      "warnings": 1,
+      "note": "transport-level (HTTP bridge), not a stdio server scenario"
+    }
+  ]
+}

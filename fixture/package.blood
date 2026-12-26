@@ -1,0 +1,8 @@
+Package {
+    name: "bloodmcp-fixture"
+    version: "0.0.1"
+    toolchain: "0.0.23"
+    entry: "bloodmcp_fixture.main"
+    caps: [.Stdio, .Clock]
+    deps: []
+}

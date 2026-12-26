@@ -2,7 +2,7 @@
 
 **The six official MCP reference servers, in one tiny native binary.**
 
-Status: **all six servers implemented + tool-definition pinning + lazy supervisor proxy** (five servers, `pin` and `supervise` in the core binary; `fetch` in a separate beta binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
+Status: **all six servers implemented + tool-definition pinning + lazy supervisor proxy + conformance fixture** (five servers, `pin` and `supervise` in the core binary; `fetch` in a separate beta binary; `bloodmcp-fixture` is a test-only binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
 
 | 4 vCPU / 8 GiB Linux, median of 10 runs | Cold start | Peak RSS |
 |---|---:|---:|
@@ -10,7 +10,7 @@ Status: **all six servers implemented + tool-definition pinning + lazy superviso
 | `rust-mcp-filesystem` 0.5.1 | 29.3 ms | 52.9 MiB |
 | Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 430.3 ms | 100.8 MiB |
 
-Differential parity vs official servers: filesystem 19/19 · memory 11/11 · sequential-thinking 3/3 · time 9/9 · git 14/14. Unit tests: 55 (core) + 4 (fetch); 44-check supervisor e2e demo. Raw results and benchmark data in [bench/results/](bench/results/).
+Differential parity vs official servers: filesystem 19/19 · memory 11/11 · sequential-thinking 3/3 · time 9/9 · git 14/14. Unit tests: 55 (core) + 4 (fetch) + 6 (fixture); 44-check supervisor e2e demo. Official MCP conformance kit: **30/30** non-transport server scenarios pass against the test-only fixture binary (our six servers pass the 4 scenarios applicable to them). Raw results and benchmark data in [bench/results/](bench/results/).
 
 ```sh
 bloodmcp pin --pins bloodmcp.pins.json --tools tools.json --approve  # freeze approved tool definitions

@@ -15,8 +15,10 @@ supervisor proxy for third-party MCP servers).
 | `fetch` (separate binary) | `mcp-server-fetch` (PyPI) | 1 | **beta** | smoke + 4 unit tests |
 | `pin` | — | CLI | done | 5 unit tests + live tamper demo |
 | `supervise` | — | proxy | done | 12 unit tests + 44-check e2e demo |
+| `bloodmcp-fixture` (test-only binary) | — | fixture | done | 6 unit tests + **30/30** conformance kit scenarios |
 
 Run everything with `python3 tests/run_all.py --binary dist/bloodmcp [--bench]`.
+Conformance: `python3 tests/run_conformance.py --binary dist/bloodmcp-fixture`.
 
 ## What `filesystem` supports
 
@@ -103,11 +105,16 @@ bloodmcp supervise --config supervisor.json [--pins bloodmcp.pins.json] [--cache
 - `git` reads its own status via `git` CLI output; exotic states (worktrees, submodules) are
   not specifically tested.
 - `time` timezone default is `UTC` unless `TZ` is set; it does not read `/etc/localtime`.
-- The official conformance kit runs 30 scenarios that exercise the kit's own fixture tools
-  (resources, prompts, completion, elicitation); our servers pass the 4 applicable ones
-  (`server-initialize`, `ping`, `tools-list`, `dns-rebinding-protection`). A full fixture
-  binary is not implemented: first-party `pkg/mcp` v0.0.23 has no server->client request
-  helpers (sampling/elicitation) or log notifications.
+- The official conformance kit (`@modelcontextprotocol/conformance@0.1.16`) exercises its own
+  fixture tools (resources, prompts, completion, sampling, elicitation, logging, progress).
+  Our six servers pass the 4 scenarios applicable to them (`server-initialize`, `ping`,
+  `tools-list`, `dns-rebinding-protection`). The test-only `dist/bloodmcp-fixture` binary
+  (`fixture/` package, not shipped) implements the kit's fixtures and passes **30/30**
+  non-transport server scenarios (38 checks, 0 failed). The two SSE transport scenarios
+  (`server-sse-polling`, `server-sse-multiple-streams`) test the HTTP bridge, not the stdio
+  server, and report only warnings. The fixture uses a small raw JSON-RPC stdio loop because
+  first-party `pkg/mcp` v0.0.23 has no server->client request helpers (sampling/elicitation)
+  or log notifications; the six shipped servers still use `pkg/mcp`.
 - `supervise` is single-threaded and synchronous: one in-flight request at a time, idle reaping
   is lazy (on the next request), and it aggregates tools only (no resources/prompts). It does
   not forward sampling/elicitation to the client. `maxMemoryMB` reads Linux `/proc` and is a
