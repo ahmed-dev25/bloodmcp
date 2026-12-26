@@ -1,6 +1,6 @@
 # blood-mcp (npm shim)
 
-Zero-install launcher for [bloodmcp](https://github.com/bloodmcp/bloodmcp): the six official
+Zero-install launcher for [bloodmcp](https://github.com/ahmed-dev25/bloodmcp): the six official
 MCP reference servers (`filesystem`, `memory`, `sequential-thinking`, `time`, `git`, `fetch`)
 in one tiny native binary.
 

@@ -1,6 +1,6 @@
 # bloodmcp installer for Windows.
 #
-#   irm https://github.com/bloodmcp/bloodmcp/releases/latest/download/install.ps1 | iex
+#   irm https://github.com/ahmed-dev25/bloodmcp/releases/latest/download/install.ps1 | iex
 #
 # Parameters (when run as a file):
 #   -Version <latest|X.Y.Z>   release version (default: latest)
@@ -28,9 +28,9 @@ if ($arch -ne [System.Runtime.InteropServices.Architecture]::X64) {
 
 if (-not $BaseUrl) {
     if ($Version -eq "latest") {
-        $BaseUrl = "https://github.com/bloodmcp/bloodmcp/releases/latest/download"
+        $BaseUrl = "https://github.com/ahmed-dev25/bloodmcp/releases/latest/download"
     } else {
-        $BaseUrl = "https://github.com/bloodmcp/bloodmcp/releases/download/v$Version"
+        $BaseUrl = "https://github.com/ahmed-dev25/bloodmcp/releases/download/v$Version"
     }
 }
 $BaseUrl = $BaseUrl.TrimEnd("/")

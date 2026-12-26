@@ -59,9 +59,7 @@ Developer ID and is not wired into the workflow yet.
 
 ## Before publishing
 
-- Replace the `bloodmcp/bloodmcp` GitHub namespace placeholders in `packaging/server.json`,
-  `packaging/homebrew/bloodmcp.rb`, `npm/package.json` and the default URLs in
-  `packaging/install.sh` / `install.ps1` / `npm/bin/blood-mcp.js` with the real repository.
 - Verify the CI workflow is green on GitHub (Linux x64, macOS arm64, Windows x64) and that
   the release workflow produced all four archives.
+- Fill the Homebrew formula sha256 values from the release `SHA256SUMS.txt`.
 - Smoke-test the published installers on each platform.

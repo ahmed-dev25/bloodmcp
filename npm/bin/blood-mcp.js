@@ -21,8 +21,8 @@ const { spawnSync } = require("child_process");
 const VERSION = process.env.BLOODMCP_VERSION || "latest";
 const BASE_URL = (process.env.BLOODMCP_BASE_URL ||
   (VERSION === "latest"
-    ? "https://github.com/bloodmcp/bloodmcp/releases/latest/download"
-    : `https://github.com/bloodmcp/bloodmcp/releases/download/v${VERSION}`)).replace(/\/+$/, "");
+    ? "https://github.com/ahmed-dev25/bloodmcp/releases/latest/download"
+    : `https://github.com/ahmed-dev25/bloodmcp/releases/download/v${VERSION}`)).replace(/\/+$/, "");
 const INSTALL_DIR = process.env.BLOODMCP_INSTALL_DIR || path.join(os.homedir(), ".bloodmcp", "bin");
 
 function platformKey() {

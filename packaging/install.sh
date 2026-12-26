@@ -1,7 +1,7 @@
 #!/bin/sh
 # bloodmcp installer for Linux and macOS.
 #
-#   curl -fsSL https://github.com/bloodmcp/bloodmcp/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/ahmed-dev25/bloodmcp/releases/latest/download/install.sh | sh
 #
 # Environment overrides:
 #   BLOODMCP_VERSION       release version (default: latest)
@@ -13,9 +13,9 @@ set -eu
 VERSION="${BLOODMCP_VERSION:-latest}"
 if [ -z "${BLOODMCP_BASE_URL:-}" ]; then
   if [ "$VERSION" = "latest" ]; then
-    BASE_URL="https://github.com/bloodmcp/bloodmcp/releases/latest/download"
+    BASE_URL="https://github.com/ahmed-dev25/bloodmcp/releases/latest/download"
   else
-    BASE_URL="https://github.com/bloodmcp/bloodmcp/releases/download/v${VERSION}"
+    BASE_URL="https://github.com/ahmed-dev25/bloodmcp/releases/download/v${VERSION}"
   fi
 else
   BASE_URL="${BLOODMCP_BASE_URL%/}"

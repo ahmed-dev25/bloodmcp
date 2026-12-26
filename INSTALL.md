@@ -18,13 +18,13 @@ it this prompt:
 Linux / macOS:
 
 ```sh
-curl -fsSL https://github.com/bloodmcp/bloodmcp/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ahmed-dev25/bloodmcp/releases/latest/download/install.sh | sh
 ```
 
 Windows (x64):
 
 ```powershell
-irm https://github.com/bloodmcp/bloodmcp/releases/latest/download/install.ps1 | iex
+irm https://github.com/ahmed-dev25/bloodmcp/releases/latest/download/install.ps1 | iex
 ```
 
 The installer downloads the prebuilt archive for the OS/architecture, verifies its SHA-256
