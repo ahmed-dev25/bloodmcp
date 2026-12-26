@@ -19,6 +19,26 @@ supervisor proxy for third-party MCP servers).
 
 Run everything with `python3 tests/run_all.py --binary dist/bloodmcp [--bench]`.
 Conformance: `python3 tests/run_conformance.py --binary dist/bloodmcp-fixture`.
+All-servers benchmark: `python3 bench/all_servers_bench.py --binary dist/bloodmcp --rounds 10`.
+
+## Benchmark (4 vCPU / 8 GiB Linux, median of 10 runs, 0 tool errors)
+
+| Server | bloodmcp start / peak RSS | Official start / peak RSS | Rust start / peak RSS |
+|---|---|---|---:|
+| filesystem | 0.6 ms / 3.2 MiB | 373.6 ms / 100.2 MiB (Node) | 27.6 ms / 52.8 MiB |
+| memory | 0.7 ms / 3.2 MiB | 345.9 ms / 100.9 MiB (Node) | — |
+| sequential-thinking | 0.5 ms / 3.0 MiB | 393.3 ms / 100.6 MiB (Node) | — |
+| time | 0.8 ms / 3.3 MiB | 431.2 ms / 39.5 MiB (Python) | — |
+| git | 1.0 ms / 3.3 MiB | 464.9 ms / 39.6 MiB (Python) | — |
+| fetch (beta) | 1.1 ms / 4.7 MiB | 470.9 ms / 45.7 MiB (Python) | — |
+
+Workload per round: `initialize` + `notifications/initialized` + `tools/list` + representative
+tool calls (filesystem 5: write/read/list/info/edit — `rust-mcp-filesystem` has no `delete_file`
+tool; memory 6; sequential-thinking 3; time 3; git 5; fetch 1). The filesystem-only benchmark
+(`bench/mcp_bench.py`) uses 6 calls including `delete_file` with `--allow-unconfirmed-delete`
+on bloodmcp and the official server. Six servers × 1 / 3 / 5 sessions (sum of median peak RSS):
+20.7 / 62.1 / 103.5 MiB (bloodmcp) vs 426.5 / 1279.5 / 2132.5 MiB (official). Raw data:
+`bench/results/benchmark_all.json`, `bench/results/benchmark.json`.
 
 ## What `filesystem` supports
 

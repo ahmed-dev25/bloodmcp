@@ -1,11 +1,17 @@
 # Benchmarks
 
-First results: [benchmark.json](results/benchmark.json) and [parity.json](results/parity.json) (filesystem spike, 26 Dec 2026). Raw measurements — reproduce with:
+Results: [benchmark.json](results/benchmark.json) (filesystem vs Node and Rust),
+[benchmark_all.json](results/benchmark_all.json) (all six servers vs official Node/Python
+counterparts, plus Rust for filesystem, and the 6-servers × 1/3/5-sessions table),
+[conformance.json](results/conformance.json) (30/30 kit scenarios on the fixture binary) and
+the `parity*.json` files. Raw measurements — reproduce with:
 
 ```sh
 blood build -o dist/bloodmcp
 python3 bench/mcp_bench.py --binary dist/bloodmcp --compare --rounds 10
-python3 tests/parity.py --binary dist/bloodmcp
+python3 bench/all_servers_bench.py --binary dist/bloodmcp --rounds 10
+python3 tests/run_all.py --binary dist/bloodmcp
+python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
 ```
 
 Rules we keep:

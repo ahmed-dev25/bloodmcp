@@ -4,11 +4,26 @@
 
 Status: **all six servers implemented + tool-definition pinning + lazy supervisor proxy + conformance fixture** (five servers, `pin` and `supervise` in the core binary; `fetch` in a separate beta binary; `bloodmcp-fixture` is a test-only binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
 
-| 4 vCPU / 8 GiB Linux, median of 10 runs | Cold start | Peak RSS |
+Filesystem server, 4 vCPU / 8 GiB Linux, median of 10 runs:
+
+| | Cold start | Peak RSS |
 |---|---:|---:|
-| **bloodmcp** (Blood 0.0.23) | **1.1 ms** | **3.2 MiB** |
-| `rust-mcp-filesystem` 0.5.1 | 29.3 ms | 52.9 MiB |
-| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 430.3 ms | 100.8 MiB |
+| **bloodmcp** (Blood 0.0.23) | **1.0 ms** | **3.2 MiB** |
+| `rust-mcp-filesystem` 0.5.1 | 30.1 ms | 52.8 MiB |
+| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 424.3 ms | 100.8 MiB |
+
+All six servers vs their official counterparts (median of 10 runs, 0 tool errors):
+
+| Server | bloodmcp start / RSS | Official start / RSS | Speed-up / RSS ratio |
+|---|---|---|---:|
+| filesystem | 0.6 ms / 3.2 MiB | 373.6 ms / 100.2 MiB (Node) · 27.6 ms / 52.8 MiB (Rust) | ~620× / 31× (vs Node) |
+| memory | 0.7 ms / 3.2 MiB | 345.9 ms / 100.9 MiB (Node) | ~490× / 31× |
+| sequential-thinking | 0.5 ms / 3.0 MiB | 393.3 ms / 100.6 MiB (Node) | ~790× / 33× |
+| time | 0.8 ms / 3.3 MiB | 431.2 ms / 39.5 MiB (Python) | ~540× / 12× |
+| git | 1.0 ms / 3.3 MiB | 464.9 ms / 39.6 MiB (Python) | ~460× / 12× |
+| fetch (beta) | 1.1 ms / 4.7 MiB | 470.9 ms / 45.7 MiB (Python) | ~430× / 10× |
+
+Six servers × 1 / 3 / 5 sessions (sum of median peak RSS): **20.7 / 62.1 / 103.5 MiB** for bloodmcp vs **426.5 / 1279.5 / 2132.5 MiB** for the official servers. Full raw data: [bench/results/benchmark_all.json](bench/results/benchmark_all.json) and [bench/results/benchmark.json](bench/results/benchmark.json).
 
 Differential parity vs official servers: filesystem 19/19 · memory 11/11 · sequential-thinking 3/3 · time 9/9 · git 14/14. Unit tests: 55 (core) + 4 (fetch) + 6 (fixture); 44-check supervisor e2e demo. Official MCP conformance kit: **30/30** non-transport server scenarios pass against the test-only fixture binary (our six servers pass the 4 scenarios applicable to them). Raw results and benchmark data in [bench/results/](bench/results/).
 

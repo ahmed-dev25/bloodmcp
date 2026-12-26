@@ -4,13 +4,13 @@
   "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0",
   "binary": "dist/bloodmcp (all core servers + pin + supervise; 1,695,672 bytes; dist/bloodmcp-fetch is a separate beta binary)",
   "command": "python3 bench/mcp_bench.py --binary /data/bloodmcp/dist/bloodmcp --compare --rounds 10",
-  "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete); median of 10 runs",
+  "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete; --allow-unconfirmed-delete on bloodmcp and official so delete succeeds); median of 10 runs",
   "rounds": 10,
   "results": [
     {
       "label": "bloodmcp",
-      "cold_start_ms": 1.1,
-      "cold_start_min_ms": 0.6,
+      "cold_start_ms": 1.0,
+      "cold_start_min_ms": 0.5,
       "peak_rss_mib": 3.2,
       "protocol_version": "2025-11-25",
       "tools_called": 6
@@ -18,8 +18,8 @@
     {
       "label": "official-node",
       "version": "@modelcontextprotocol/server-filesystem@2.6.0",
-      "cold_start_ms": 430.3,
-      "cold_start_min_ms": 405.6,
+      "cold_start_ms": 424.3,
+      "cold_start_min_ms": 388.0,
       "peak_rss_mib": 100.8,
       "protocol_version": "2025-11-25",
       "tools_called": 6
@@ -27,13 +27,14 @@
     {
       "label": "rust-mcp-filesystem",
       "version": "0.5.1",
-      "cold_start_ms": 29.3,
-      "cold_start_min_ms": 25.9,
-      "peak_rss_mib": 52.9,
+      "cold_start_ms": 30.1,
+      "cold_start_min_ms": 26.9,
+      "peak_rss_mib": 52.8,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     }
   ],
+  "all_servers": "bench/results/benchmark_all.json (all six servers vs official Node/Python counterparts, plus rust-mcp-filesystem for filesystem; 0 tool errors)",
   "unit_tests": {
     "core": "55 passing (blood test)",
     "fetch": "4 passing (blood test)",

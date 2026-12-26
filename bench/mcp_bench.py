@@ -38,7 +38,7 @@ def workload(call, root, start_id=2):
         r = call(i, "tools/call", {"name": name, "arguments": args})
         i += 1
         return r.get("result", {})
-    tool("write_file", {"path": f"{root}/bench.txt", "content": "hello\nblood\n" * 20})
+    tool("write_file", {"path": f"{root}/bench.txt", "content": "hello\nblood\n" + "line\n" * 20})
     tool("read_text_file", {"path": f"{root}/bench.txt"})
     tool("list_directory", {"path": root})
     tool("get_file_info", {"path": f"{root}/bench.txt"})
@@ -73,9 +73,9 @@ def main():
     root = tempfile.mkdtemp(prefix="bm-bench-")
     results = []
     try:
-        results.append(measure("bloodmcp", [a.binary, "filesystem", "--allow", root], root, a.rounds))
+        results.append(measure("bloodmcp", [a.binary, "filesystem", "--allow", root, "--allow-unconfirmed-delete"], root, a.rounds))
         if a.compare:
-            results.append(measure("official-node", ["npx", "-y", "@modelcontextprotocol/server-filesystem", root], root, a.rounds))
+            results.append(measure("official-node", ["npx", "-y", "@modelcontextprotocol/server-filesystem", root, "--allow-unconfirmed-delete"], root, a.rounds))
             if shutil.which("rust-mcp-filesystem"):
                 results.append(measure("rust-mcp-filesystem", ["rust-mcp-filesystem", root], root, a.rounds))
     finally:
