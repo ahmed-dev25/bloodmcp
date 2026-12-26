@@ -1,6 +1,6 @@
 Package {
     name: "bloodmcp-fetch"
-    version: "0.0.1"
+    version: "0.1.0"
     toolchain: "0.0.23"
     entry: "bloodmcp_fetch.main"
     caps: [.Stdio, .Fs, .Net, .Clock, .Process, .Random, .Scheduler]

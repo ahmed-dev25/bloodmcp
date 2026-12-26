@@ -54,7 +54,7 @@ pub struct Sup {
     pub cache_on: bool,
 }
 
-const INIT_RESULT: str = r#"{"protocolVersion":"2025-11-25","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"bloodmcp-supervisor","version":"0.0.1"},"instructions":"Tools from configured upstream MCP servers are exposed as <server>__<tool>. Children start lazily and stop when idle."}"#
+const INIT_RESULT: str = r#"{"protocolVersion":"2025-11-25","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"bloodmcp-supervisor","version":"0.1.0"},"instructions":"Tools from configured upstream MCP servers are exposed as <server>__<tool>. Children start lazily and stop when idle."}"#
 
 fn s_arg(argv: Vec<str>, flag: str) -> Option<str> {
     let i: u64 = 0
@@ -300,7 +300,7 @@ fn child_await(mut child: std.sys.IoChild, mut buf: std.bytes.Bytes, id_json: st
 }
 
 fn child_initialize(mut child: std.sys.IoChild, mut buf: std.bytes.Bytes) -> bool needs { std.sys.Clock, std.sys.Stdio } {
-    let init = r#"{"jsonrpc":"2.0","id":"__sup_init","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"bloodmcp-supervisor","version":"0.0.1"}}}"#
+    let init = r#"{"jsonrpc":"2.0","id":"__sup_init","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"bloodmcp-supervisor","version":"0.1.0"}}}"#
     if !child_send(mut child, init) { return false }
     match child_await(mut child, mut buf, "\"__sup_init\"", 15_000) {
         .Some(_) => {
