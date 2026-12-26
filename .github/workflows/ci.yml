@@ -17,8 +17,9 @@ jobs:
         run: |
           curl -fsSL -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
           echo "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz" | sha256sum -c -
-          mkdir -p "$HOME/.blood"
-          tar -xzf blood.tar.gz -C "$HOME/.blood"
+          mkdir -p "$HOME/.blood/toolchains/v${BLOOD_VERSION}" "$HOME/.blood/bin"
+          tar -xzf blood.tar.gz -C "$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          ln -sf "../toolchains/v${BLOOD_VERSION}/blood" "$HOME/.blood/bin/blood"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - uses: actions/setup-node@v4
         with:
@@ -27,10 +28,11 @@ jobs:
       - name: Check, lint, test
         run: |
           blood --version
+          blood pkg fetch
           blood check
           blood lint || true  # reports warnings/advisories only; 0 errors
           blood test
-          (cd fetch && blood test)
+          (cd fetch && blood pkg fetch && blood test)
           (cd fixture && blood test)
       - name: Build
         run: |
@@ -49,15 +51,16 @@ jobs:
           path: release/
 
   macos:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install Blood 0.0.23
         run: |
           curl -fsSL -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-macos-arm64.tar.gz"
           echo "f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355  blood.tar.gz" | shasum -a 256 -c -
-          mkdir -p "$HOME/.blood"
-          tar -xzf blood.tar.gz -C "$HOME/.blood"
+          mkdir -p "$HOME/.blood/toolchains/v${BLOOD_VERSION}" "$HOME/.blood/bin"
+          tar -xzf blood.tar.gz -C "$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          ln -sf "../toolchains/v${BLOOD_VERSION}/blood" "$HOME/.blood/bin/blood"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - uses: actions/setup-node@v4
         with:
@@ -66,10 +69,11 @@ jobs:
       - name: Check, lint, test
         run: |
           blood --version
+          blood pkg fetch
           blood check
           blood lint || true  # reports warnings/advisories only; 0 errors
           blood test
-          (cd fetch && blood test)
+          (cd fetch && blood pkg fetch && blood test)
           (cd fixture && blood test)
       - name: Build
         run: |
@@ -99,22 +103,30 @@ jobs:
       - name: Check, test, build
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          function Step([string]$Label, [scriptblock]$Body) {
+            & $Body
+            if ($LASTEXITCODE -ne 0) { throw "$Label failed with exit code $LASTEXITCODE" }
+          }
           $env:BLOOD_CC = "C:\Program Files\LLVM\bin\clang.exe"
-          blood --version
-          blood check
-          blood test
-          blood build -o dist\bloodmcp.exe
+          Step "blood --version" { blood --version }
+          Step "blood pkg fetch" { blood pkg fetch }
+          Step "blood check" { blood check }
+          Step "blood test" { blood test }
+          Step "build core" { blood build -o dist\bloodmcp.exe }
           Push-Location fetch
-          blood test
-          blood build -o ..\dist\bloodmcp-fetch.exe
+          Step "fetch pkg fetch" { blood pkg fetch }
+          Step "fetch test" { blood test }
+          Step "build fetch" { blood build -o ..\dist\bloodmcp-fetch.exe }
           Pop-Location
           Push-Location fixture
-          blood test
+          Step "fixture test" { blood test }
           Pop-Location
       - name: Doctor smoke test
         shell: pwsh
         run: |
           .\dist\bloodmcp.exe doctor --binary .\dist\bloodmcp.exe --fetch-binary .\dist\bloodmcp-fetch.exe
+          if ($LASTEXITCODE -ne 0) { throw "doctor failed with exit code $LASTEXITCODE" }
       - name: Package release artifact
         shell: pwsh
         run: .\scripts\package-release.ps1 -Os windows -Arch x86_64 -BinDir dist -OutDir release

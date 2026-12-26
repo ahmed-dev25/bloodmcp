@@ -20,12 +20,15 @@ jobs:
         run: |
           curl -fsSL -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
           echo "22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a  blood.tar.gz" | sha256sum -c -
-          mkdir -p "$HOME/.blood" && tar -xzf blood.tar.gz -C "$HOME/.blood"
+          mkdir -p "$HOME/.blood/toolchains/v${BLOOD_VERSION}" "$HOME/.blood/bin"
+          tar -xzf blood.tar.gz -C "$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          ln -sf "../toolchains/v${BLOOD_VERSION}/blood" "$HOME/.blood/bin/blood"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build and package
         run: |
+          blood pkg fetch
           blood build -o dist/bloodmcp
-          (cd fetch && blood build -o ../dist/bloodmcp-fetch)
+          (cd fetch && blood pkg fetch && blood build -o ../dist/bloodmcp-fetch)
           sh scripts/package-release.sh linux x86_64 dist release
       - uses: actions/upload-artifact@v4
         with:
@@ -40,12 +43,15 @@ jobs:
         run: |
           curl -fsSL -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-arm64.tar.gz"
           echo "d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e  blood.tar.gz" | sha256sum -c -
-          mkdir -p "$HOME/.blood" && tar -xzf blood.tar.gz -C "$HOME/.blood"
+          mkdir -p "$HOME/.blood/toolchains/v${BLOOD_VERSION}" "$HOME/.blood/bin"
+          tar -xzf blood.tar.gz -C "$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          ln -sf "../toolchains/v${BLOOD_VERSION}/blood" "$HOME/.blood/bin/blood"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build and package
         run: |
+          blood pkg fetch
           blood build -o dist/bloodmcp
-          (cd fetch && blood build -o ../dist/bloodmcp-fetch)
+          (cd fetch && blood pkg fetch && blood build -o ../dist/bloodmcp-fetch)
           sh scripts/package-release.sh linux arm64 dist release
       - uses: actions/upload-artifact@v4
         with:
@@ -53,19 +59,22 @@ jobs:
           path: release/
 
   build-macos-arm64:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install Blood 0.0.23
         run: |
           curl -fsSL -o blood.tar.gz "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-macos-arm64.tar.gz"
           echo "f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355  blood.tar.gz" | shasum -a 256 -c -
-          mkdir -p "$HOME/.blood" && tar -xzf blood.tar.gz -C "$HOME/.blood"
+          mkdir -p "$HOME/.blood/toolchains/v${BLOOD_VERSION}" "$HOME/.blood/bin"
+          tar -xzf blood.tar.gz -C "$HOME/.blood/toolchains/v${BLOOD_VERSION}"
+          ln -sf "../toolchains/v${BLOOD_VERSION}/blood" "$HOME/.blood/bin/blood"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Build and package
         run: |
+          blood pkg fetch
           blood build -o dist/bloodmcp
-          (cd fetch && blood build -o ../dist/bloodmcp-fetch)
+          (cd fetch && blood pkg fetch && blood build -o ../dist/bloodmcp-fetch)
           sh scripts/package-release.sh macos arm64 dist release
       - uses: actions/upload-artifact@v4
         with:
@@ -86,10 +95,17 @@ jobs:
       - name: Build and package (unsigned)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+          function Step([string]$Label, [scriptblock]$Body) {
+            & $Body
+            if ($LASTEXITCODE -ne 0) { throw "$Label failed with exit code $LASTEXITCODE" }
+          }
           $env:BLOOD_CC = "C:\Program Files\LLVM\bin\clang.exe"
-          blood build -o dist\bloodmcp.exe
+          Step "blood pkg fetch" { blood pkg fetch }
+          Step "build core" { blood build -o dist\bloodmcp.exe }
           Push-Location fetch
-          blood build -o ..\dist\bloodmcp-fetch.exe
+          Step "fetch pkg fetch" { blood pkg fetch }
+          Step "build fetch" { blood build -o ..\dist\bloodmcp-fetch.exe }
           Pop-Location
           .\scripts\package-release.ps1 -Os windows -Arch x86_64 -BinDir dist -OutDir release
       - name: Upload unsigned Windows artifact
