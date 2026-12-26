@@ -1,0 +1,97 @@
+[
+  {
+    "args": {
+      "thought": "first",
+      "nextThoughtNeeded": true,
+      "thoughtNumber": 1,
+      "totalThoughts": 3
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "thoughtNumber": 1,
+        "totalThoughts": 3,
+        "nextThoughtNeeded": true,
+        "branches": [],
+        "thoughtHistoryLength": 1
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "thoughtNumber": 1,
+        "totalThoughts": 3,
+        "nextThoughtNeeded": true,
+        "branches": [],
+        "thoughtHistoryLength": 1
+      }
+    }
+  },
+  {
+    "args": {
+      "thought": "revise",
+      "nextThoughtNeeded": true,
+      "thoughtNumber": 2,
+      "totalThoughts": 3,
+      "isRevision": true,
+      "revisesThought": 1
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "thoughtNumber": 2,
+        "totalThoughts": 3,
+        "nextThoughtNeeded": true,
+        "branches": [],
+        "thoughtHistoryLength": 2
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "thoughtNumber": 2,
+        "totalThoughts": 3,
+        "nextThoughtNeeded": true,
+        "branches": [],
+        "thoughtHistoryLength": 2
+      }
+    }
+  },
+  {
+    "args": {
+      "thought": "branch",
+      "nextThoughtNeeded": false,
+      "thoughtNumber": 3,
+      "totalThoughts": 3,
+      "branchFromThought": 1,
+      "branchId": "b1"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "thoughtNumber": 3,
+        "totalThoughts": 3,
+        "nextThoughtNeeded": false,
+        "branches": [
+          "b1"
+        ],
+        "thoughtHistoryLength": 3
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "thoughtNumber": 3,
+        "totalThoughts": 3,
+        "nextThoughtNeeded": false,
+        "branches": [
+          "b1"
+        ],
+        "thoughtHistoryLength": 3
+      }
+    }
+  }
+]

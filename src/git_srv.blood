@@ -1,0 +1,284 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct RepoArgs { pub repo_path: str }
+
+@derive(std.Json)
+pub struct DiffArgs {
+    pub repo_path: str,
+    pub context_lines: u64 = 3,
+}
+
+@derive(std.Json)
+pub struct DiffTargetArgs {
+    pub repo_path: str,
+    pub target: str = "",
+    pub context_lines: u64 = 3,
+}
+
+@derive(std.Json)
+pub struct DiffSummaryArgs {
+    pub repo_path: str,
+    pub scope: str = "unstaged",
+    pub target: str = "",
+}
+
+@derive(std.Json)
+pub struct CommitArgs {
+    pub repo_path: str,
+    pub message: str,
+}
+
+@derive(std.Json)
+pub struct AddArgs {
+    pub repo_path: str,
+    pub files: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct LogArgs {
+    pub repo_path: str,
+    pub max_count: u64 = 10,
+    pub start_timestamp: Option<str> = .None,
+    pub end_timestamp: Option<str> = .None,
+}
+
+@derive(std.Json)
+pub struct BranchCreateArgs {
+    pub repo_path: str,
+    pub branch_name: str,
+    pub base_branch: Option<str> = .None,
+}
+
+@derive(std.Json)
+pub struct CheckoutArgs {
+    pub repo_path: str,
+    pub branch_name: str,
+}
+
+@derive(std.Json)
+pub struct MergeArgs {
+    pub repo_path: str,
+    pub source_branch: str,
+    pub fast_forward_only: bool = false,
+}
+
+@derive(std.Json)
+pub struct ShowArgs {
+    pub repo_path: str,
+    pub revision: str,
+}
+
+@derive(std.Json)
+pub struct BranchListArgs {
+    pub repo_path: str,
+    pub branch_type: Option<str> = .None,
+    pub contains: Option<str> = .None,
+    pub not_contains: Option<str> = .None,
+}
+
+fn a1(x: str) -> Vec<str> { let v: Vec<str> = []; v.push(x.clone()); v }
+fn a2(x: str, y: str) -> Vec<str> { let v = a1(x); v.push(y.clone()); v }
+fn a3(x: str, y: str, z: str) -> Vec<str> { let v = a2(x, y); v.push(z.clone()); v }
+fn a4(x: str, y: str, z: str, w: str) -> Vec<str> { let v = a3(x, y, z); v.push(w.clone()); v }
+
+fn run_git(repo: str, args: Vec<str>) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("git")
+    std.sys.in_dir(mut cmd, repo)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let out = std.sys.Process.run_status(cmd)?
+    let combined = "${out.stdout}${out.stderr}"
+    combined.trim()
+}
+
+fn git_tool(move name: str, move desc: str, schema: str) -> mcp.Tool fails { mcp.Error } {
+    mcp.Tool.new(move name, move desc, mcp.Schema.parse(schema)?)
+}
+
+fn srepo() -> str {
+    r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"}},"required":["repo_path"]}"#
+}
+
+pub fn git_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let tools: Vec<mcp.Tool> = []
+    tools.push(git_tool("git_status", "Shows the working tree status.", srepo())?)
+    tools.push(git_tool("git_diff_unstaged", "Shows changes in the working directory that are not yet staged.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"context_lines":{"type":"integer","default":3}},"required":["repo_path"]}"#)?)
+    tools.push(git_tool("git_diff_staged", "Shows changes that are staged for commit.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"context_lines":{"type":"integer","default":3}},"required":["repo_path"]}"#)?)
+    tools.push(git_tool("git_diff", "Shows differences between branches or commits.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"target":{"type":"string"},"context_lines":{"type":"integer","default":3}},"required":["repo_path"]}"#)?)
+    tools.push(git_tool("git_diff_summary", "Shows a summary of changed files.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"scope":{"type":"string","enum":["staged","unstaged","all"],"default":"unstaged"},"target":{"type":"string"}},"required":["repo_path"]}"#)?)
+    tools.push(git_tool("git_commit", "Records changes to the repository.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"message":{"type":"string"}},"required":["repo_path","message"]}"#)?)
+    tools.push(git_tool("git_add", "Adds file contents to the staging area.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"files":{"type":"array","items":{"type":"string"}}},"required":["repo_path","files"]}"#)?)
+    tools.push(git_tool("git_reset", "Unstages all staged changes.", srepo())?)
+    tools.push(git_tool("git_log", "Shows the commit logs.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"max_count":{"type":"integer","default":10},"start_timestamp":{"type":"string"},"end_timestamp":{"type":"string"}},"required":["repo_path"]}"#)?)
+    tools.push(git_tool("git_create_branch", "Creates a new branch from an optional base branch.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"branch_name":{"type":"string"},"base_branch":{"type":"string"}},"required":["repo_path","branch_name"]}"#)?)
+    tools.push(git_tool("git_checkout", "Switches branches.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"branch_name":{"type":"string"}},"required":["repo_path","branch_name"]}"#)?)
+    tools.push(git_tool("git_merge", "Merges another branch into the current branch.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"source_branch":{"type":"string"},"fast_forward_only":{"type":"boolean","default":false}},"required":["repo_path","source_branch"]}"#)?)
+    tools.push(git_tool("git_show", "Shows the contents of a commit.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"revision":{"type":"string"}},"required":["repo_path","revision"]}"#)?)
+    tools.push(git_tool("git_branch", "Lists branches.", r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"repo_path":{"type":"string"},"branch_type":{"type":"string","enum":["local","remote","all"]},"contains":{"type":"string"},"not_contains":{"type":"string"}},"required":["repo_path","branch_type"]}"#)?)
+    tools.push(git_tool("git_remote", "Shows remotes.", srepo())?)
+    mcp.Catalog.new(tools: tools)?
+}
+
+pub fn git_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Process } {
+    let id = call.id.clone()
+    let res = try {
+        match call.name {
+            "git_status" => {
+                let a = std.json.decode<RepoArgs>(call.arguments_raw)?
+                mcp.Tool.Result.text("Repository status:\n${run_git(a.repo_path, a1("status"))?}")
+            },
+            "git_diff_unstaged" => {
+                let a = std.json.decode<DiffArgs>(call.arguments_raw)?
+                mcp.Tool.Result.text("Unstaged changes:\n${run_git(a.repo_path, a2("diff", "-U${a.context_lines}"))?}")
+            },
+            "git_diff_staged" => {
+                let a = std.json.decode<DiffArgs>(call.arguments_raw)?
+                mcp.Tool.Result.text("Staged changes:\n${run_git(a.repo_path, a3("diff", "--cached", "-U${a.context_lines}"))?}")
+            },
+            "git_diff" => {
+                let a = std.json.decode<DiffTargetArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("diff")
+                args.push("-U${a.context_lines}")
+                if a.target != "" { args.push(a.target.clone()) }
+                mcp.Tool.Result.text("Diff with ${a.target}:\n${run_git(a.repo_path, args)?}")
+            },
+            "git_diff_summary" => {
+                let a = std.json.decode<DiffSummaryArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("diff")
+                args.push("--numstat")
+                if a.scope == "staged" { args.push("--cached") }
+                if a.target != "" { args.push(a.target.clone()) }
+                let raw = run_git(a.repo_path, args)?
+                let entries: Vec<str> = []
+                for line in raw.lines() {
+                    let cols = line.split("\t")
+                    if cols.len() >= 3 {
+                        entries.push("{\"path\":${std.json.encode(cols[2])},\"added\":${cols[0]},\"deleted\":${cols[1]}}")
+                    }
+                }
+                mcp.Tool.Result.text("{\"files\":[${std.text.join(entries, ",")}]}")
+            },
+            "git_commit" => {
+                let a = std.json.decode<CommitArgs>(call.arguments_raw)?
+                mcp.Tool.Result.text(run_git(a.repo_path, a3("commit", "-m", a.message))?)
+            },
+            "git_add" => {
+                let a = std.json.decode<AddArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("add")
+                for f in a.files { args.push(f.clone()) }
+                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+            },
+            "git_reset" => {
+                let a = std.json.decode<RepoArgs>(call.arguments_raw)?
+                mcp.Tool.Result.text(run_git(a.repo_path, a1("reset"))?)
+            },
+            "git_log" => {
+                let a = std.json.decode<LogArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("log")
+                args.push("--format=%H%x09%an%x09%ad%x09%s")
+                args.push("--date=format:%Y-%m-%d %H:%M:%S%z")
+                args.push("--max-count=${a.max_count}")
+                match a.start_timestamp { .Some(t) => args.push("--since=${t}"), .None => () }
+                match a.end_timestamp { .Some(t) => args.push("--until=${t}"), .None => () }
+                let raw = run_git(a.repo_path, args)?
+                let entries: Vec<str> = []
+                for line in raw.lines() {
+                    let c = line.split("\t")
+                    if c.len() >= 4 {
+                        let d = c[2]
+                        let date = "${d[0..d.len()-2]}:${d[d.len()-2..]}"
+                        entries.push("Commit: ${c[0]}\nAuthor: ${c[1]}\nDate: ${date}\nMessage: ${c[3]}")
+                    }
+                }
+                mcp.Tool.Result.text("Commit history:\n${std.text.join(entries, "\n")}")
+            },
+            "git_create_branch" => {
+                let a = std.json.decode<BranchCreateArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("branch")
+                args.push(a.branch_name.clone())
+                match a.base_branch { .Some(b) => args.push(b.clone()), .None => () }
+                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+            },
+            "git_checkout" => {
+                let a = std.json.decode<CheckoutArgs>(call.arguments_raw)?
+                mcp.Tool.Result.text(run_git(a.repo_path, a2("checkout", a.branch_name))?)
+            },
+            "git_merge" => {
+                let a = std.json.decode<MergeArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("merge")
+                if a.fast_forward_only { args.push("--ff-only") }
+                args.push(a.source_branch.clone())
+                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+            },
+            "git_show" => {
+                let a = std.json.decode<ShowArgs>(call.arguments_raw)?
+                let raw = run_git(a.repo_path, a3("show", "--date=format:%Y-%m-%d %H:%M:%S %z", a.revision))?
+                let out: Vec<str> = []
+                for line in raw.lines() {
+                    if line.starts_with("Date:   ") {
+                        let d = line[8..]
+                        out.push("Date:   ${d[0..d.len()-6]} ${d[d.len()-5..]}")
+                    } else if line.starts_with("diff --git ") || line.starts_with("new file mode ") || line.starts_with("index ") {
+                        continue
+                    } else {
+                        out.push(line.clone())
+                    }
+                }
+                mcp.Tool.Result.text(std.text.join(out, "\n"))
+            },
+            "git_branch" => {
+                let a = std.json.decode<BranchListArgs>(call.arguments_raw)?
+                let args: Vec<str> = []
+                args.push("for-each-ref")
+                args.push("--format=%(refname:short)")
+                match a.branch_type {
+                    .Some("all") => args.push("refs/heads")
+                    .Some("remote") => args.push("refs/remotes")
+                    .Some(_) => args.push("refs/heads")
+                    .None => args.push("refs/heads"),
+                }
+                match a.contains { .Some(c) => args.push("--contains=${c}"), .None => () }
+                match a.not_contains { .Some(c) => args.push("--no-contains=${c}"), .None => () }
+                mcp.Tool.Result.text(run_git(a.repo_path, args)?)
+            },
+            "git_remote" => {
+                let a = std.json.decode<RepoArgs>(call.arguments_raw)?
+                let out = run_git(a.repo_path, a2("remote", "-v"))?
+                if out == "" { return (id, mcp.Tool.Result.text("No remotes configured")) }
+                mcp.Tool.Result.text(out)
+            },
+            _ => mcp.Tool.Result.error("unknown tool: ${call.name}"),
+        }
+    } catch {
+        std.sys.IoError { .. } => mcp.Tool.Result.error("git error")
+        std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
+    }
+    (id, res)
+}
+
+pub fn serve_git() -> u8 needs { std.sys.Stdio, std.sys.Process } {
+    try {
+        let catalog = git_catalog()?
+        let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?
+        let runner = mcp.stdio.Runner.new()
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let (id, out) = git_dispatch(call)
+                    let _ = session.reply_tool(id, move out)
+                },
+                _ => (),
+            }
+        }
+        0
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+    }
+}

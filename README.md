@@ -2,15 +2,15 @@
 
 **The six official MCP reference servers, in one tiny native binary.**
 
-Status: **filesystem spike passed (17 tools)**; the other five servers are next. See [docs/PLAN.md](docs/PLAN.md).
+Status: **all six servers implemented** (five in the 1.4 MiB core binary; `fetch` in a separate 2.1 MiB beta binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
 
 | 4 vCPU / 8 GiB Linux, median of 10 runs | Cold start | Peak RSS |
 |---|---:|---:|
-| **bloodmcp** (Blood 0.0.23) | **0.5 ms** | **2.4 MiB** |
-| `rust-mcp-filesystem` 0.5.1 | 28.3 ms | 53.8 MiB |
-| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 365.4 ms | 102.7 MiB |
+| **bloodmcp** (Blood 0.0.23) | **0.5 ms** | **2.9 MiB** |
+| `rust-mcp-filesystem` 0.5.1 | 30.0 ms | 52.6 MiB |
+| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 388.5 ms | 100.5 MiB |
 
-Differential parity vs the official server: **18/18 cases matched** ([raw results](bench/results/parity.json)); [benchmark data](bench/results/benchmark.json).
+Differential parity vs official servers: filesystem 18/18 · memory 11/11 · sequential-thinking 3/3 · time 7/7 · git 8/8 read-only. Raw results and benchmark data in [bench/results/](bench/results/).
 
 ## The problem
 

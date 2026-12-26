@@ -1,0 +1,399 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct Entity {
+    pub name: str,
+    pub entityType: str,
+    pub observations: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct Relation {
+    pub from: str,
+    pub to: str,
+    pub relationType: str,
+}
+
+@derive(std.Json)
+pub struct Graph {
+    pub entities: Vec<Entity>,
+    pub relations: Vec<Relation>,
+}
+
+@derive(std.Json)
+pub struct ObsInput {
+    pub entityName: str,
+    pub contents: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct CreateEntitiesArgs { pub entities: Vec<Entity> }
+
+@derive(std.Json)
+pub struct CreateRelationsArgs { pub relations: Vec<Relation> }
+
+@derive(std.Json)
+pub struct AddObservationsArgs { pub observations: Vec<ObsInput> }
+
+@derive(std.Json)
+pub struct DeleteEntitiesArgs { pub entityNames: Vec<str> }
+
+@derive(std.Json)
+pub struct ObsDeleteInput {
+    pub entityName: str,
+    pub observations: Vec<str>,
+}
+
+@derive(std.Json)
+pub struct DeleteObservationsArgs { pub deletions: Vec<ObsDeleteInput> }
+
+@derive(std.Json)
+pub struct DeleteRelationsArgs { pub relations: Vec<Relation> }
+
+@derive(std.Json)
+pub struct ReadGraphArgs {
+    pub entityTypes: Option<Vec<str>> = .None,
+    pub observationLimit: Option<u64> = .None,
+}
+
+@derive(std.Json)
+pub struct SearchNodesArgs {
+    pub query: str,
+    pub limit: Option<u64> = .None,
+    pub observationLimit: Option<u64> = .None,
+}
+
+@derive(std.Json)
+pub struct OpenNodesArgs {
+    pub names: Vec<str>,
+    pub observationLimit: Option<u64> = .None,
+}
+
+@derive(std.Json)
+pub struct GraphLine {
+    pub r#type: str,
+    pub name: Option<str> = .None,
+    pub entityType: Option<str> = .None,
+    pub observations: Option<Vec<str>> = .None,
+    pub from: Option<str> = .None,
+    pub to: Option<str> = .None,
+    pub relationType: Option<str> = .None,
+}
+
+pub fn load_graph(file: str) -> Graph needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad } {
+    let raw = try { std.sys.Fs.read_text(file)? } catch {
+        std.sys.IoError { .. } => ""
+        std.Malformed { .. } => ""
+    }
+    let g = Graph { entities: [], relations: [] }
+    for line in raw.lines() {
+        if line.trim() == "" { continue }
+        let l = std.json.decode<GraphLine>(line)?
+        if l.r#type == "entity" {
+            g.entities.push(Entity {
+                name: l.name ?? "",
+                entityType: l.entityType ?? "",
+                observations: l.observations ?? [],
+            })
+        } else if l.r#type == "relation" {
+            g.relations.push(Relation {
+                from: l.from ?? "",
+                to: l.to ?? "",
+                relationType: l.relationType ?? "",
+            })
+        }
+    }
+    g
+}
+
+pub fn save_graph(file: str, g: Graph) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = ""
+    for e in g.entities {
+        let l = GraphLine {
+            r#type: "entity",
+            name: .Some(e.name),
+            entityType: .Some(e.entityType),
+            observations: .Some(e.observations),
+        }
+        out.push("${std.json.encode(l)}\n")
+    }
+    for r in g.relations {
+        let l = GraphLine {
+            r#type: "relation",
+            from: .Some(r.from),
+            to: .Some(r.to),
+            relationType: .Some(r.relationType),
+        }
+        out.push("${std.json.encode(l)}\n")
+    }
+    std.sys.Fs.write(file, std.bytes.of_str(out))?
+}
+
+fn find_entity(g: Graph, name: str) -> Option<Entity> {
+    for e in g.entities {
+        if e.name == name { return .Some(e.clone()) }
+    }
+    .None
+}
+
+fn has_relation(rels: Vec<Relation>, r: Relation) -> bool {
+    for x in rels {
+        if x.from == r.from && x.to == r.to && x.relationType == r.relationType { return true }
+    }
+    false
+}
+
+fn touching(g: Graph, names: Vec<str>) -> Vec<Relation> {
+    let out: Vec<Relation> = []
+    for r in g.relations {
+        if names.contains(r.from) || names.contains(r.to) { out.push(r.clone()) }
+    }
+    out
+}
+
+fn pretty<T: std.Json>(v: T) -> str fails { std.json.Bad } {
+    std.json.format_pretty(std.json.encode(v))?
+}
+
+pub fn memory_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let tools: Vec<mcp.Tool> = []
+    tools.push(mcp.Tool.new("create_entities", "Create multiple new entities in the knowledge graph.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"entities":{"type":"array","items":{"type":"object","properties":{"name":{"type":"string"},"entityType":{"type":"string"},"observations":{"type":"array","items":{"type":"string"}}},"required":["name","entityType","observations"]}}},"required":["entities"]}"#))?)
+    tools.push(mcp.Tool.new("create_relations", "Create multiple new relations between entities.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"relations":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"relationType":{"type":"string"}},"required":["from","to","relationType"]}}},"required":["relations"]}"#))?)
+    tools.push(mcp.Tool.new("add_observations", "Add new observations to existing entities.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"observations":{"type":"array","items":{"type":"object","properties":{"entityName":{"type":"string"},"contents":{"type":"array","items":{"type":"string"}}},"required":["entityName","contents"]}}},"required":["observations"]}"#))?)
+    tools.push(mcp.Tool.new("delete_entities", "Delete multiple entities and their associated relations.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"entityNames":{"type":"array","items":{"type":"string"}}},"required":["entityNames"]}"#))?)
+    tools.push(mcp.Tool.new("delete_observations", "Delete specific observations from entities.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"deletions":{"type":"array","items":{"type":"object","properties":{"entityName":{"type":"string"},"observations":{"type":"array","items":{"type":"string"}}},"required":["entityName","observations"]}}},"required":["deletions"]}"#))?)
+    tools.push(mcp.Tool.new("delete_relations", "Delete multiple relations from the knowledge graph.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"relations":{"type":"array","items":{"type":"object","properties":{"from":{"type":"string"},"to":{"type":"string"},"relationType":{"type":"string"}},"required":["from","to","relationType"]}}},"required":["relations"]}"#))?)
+    tools.push(mcp.Tool.new("read_graph", "Read the entire knowledge graph.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"entityTypes":{"type":"array","items":{"type":"string"}},"observationLimit":{"type":"integer","minimum":0}}}"#))?)
+    tools.push(mcp.Tool.new("search_nodes", "Search the knowledge graph for entities matching a query.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"observationLimit":{"type":"integer","minimum":0}},"required":["query"]}"#))?)
+    tools.push(mcp.Tool.new("open_nodes", "Retrieve specific entities by name.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"names":{"type":"array","items":{"type":"string"}},"observationLimit":{"type":"integer","minimum":0}},"required":["names"]}"#))?)
+    mcp.Catalog.new(tools: tools)?
+}
+
+@derive(std.Json)
+pub struct ObsResult {
+    pub entityName: str,
+    pub addedObservations: Vec<str>,
+}
+
+fn filter_obs(obs: Vec<str>, limit: Option<u64>) -> Vec<str> {
+    match limit {
+        .Some(n) => obs.slice(0, std.num.min(n, obs.len())),
+        .None => obs.clone(),
+    }
+}
+
+pub fn memory_dispatch(call: mcp.Tool.Call, file: str) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Fs } {
+    let id = call.id.clone()
+    let res = try {
+        let g = load_graph(file)?
+        match call.name {
+            "create_entities" => {
+                let a = std.json.decode<CreateEntitiesArgs>(call.arguments_raw)?
+                let created: Vec<Entity> = []
+                let skipped: Vec<str> = []
+                for e in a.entities {
+                    if find_entity(g, e.name).is_none() {
+                        g.entities.push(e.clone())
+                        created.push(e.clone())
+                    } else {
+                        skipped.push(e.name.clone())
+                    }
+                }
+                save_graph(file, g)?
+                let text = pretty(created)?
+                if skipped.len() > 0 {
+                    let one = skipped.len() == 1
+                    let noun = if one { "entity that already exists" } else { "entities that already exist" }
+                    let pron = if one { "Its" } else { "Their" }
+                    let msg = "Skipped ${skipped.len()} ${noun}: ${std.text.join(skipped, ", ")}. ${pron} observations were not added; use add_observations for existing entities."
+                    mcp.Tool.Result.text("${text}\n${msg}")
+                } else {
+                    mcp.Tool.Result.text(text)
+                }
+            },
+            "create_relations" => {
+                let a = std.json.decode<CreateRelationsArgs>(call.arguments_raw)?
+                let created: Vec<Relation> = []
+                let skipped: Vec<str> = []
+                for r in a.relations {
+                    if !has_relation(g.relations, r) {
+                        g.relations.push(r.clone())
+                        created.push(r.clone())
+                    } else {
+                        skipped.push("${r.from} -[${r.relationType}]-> ${r.to}")
+                    }
+                }
+                save_graph(file, g)?
+                let text = pretty(created)?
+                if skipped.len() > 0 {
+                    let one = skipped.len() == 1
+                    let noun = if one { "relation that already exists" } else { "relations that already exist" }
+                    let clause = if one { "It is already in the graph, so nothing was added for it." } else { "They are already in the graph, so nothing was added for them." }
+                    let msg = "Skipped ${skipped.len()} ${noun}: ${std.text.join(skipped, ", ")}. ${clause}"
+                    mcp.Tool.Result.text("${text}\n${msg}")
+                } else {
+                    mcp.Tool.Result.text(text)
+                }
+            },
+            "add_observations" => {
+                let a = std.json.decode<AddObservationsArgs>(call.arguments_raw)?
+                let results: Vec<ObsResult> = []
+                for item in a.observations {
+                    let added: Vec<str> = []
+                    for obs in item.contents {
+                        for e in mut g.entities {
+                            if e.name == item.entityName && !e.observations.contains(obs) {
+                                e.observations.push(obs.clone())
+                                added.push(obs.clone())
+                            }
+                        }
+                    }
+                    results.push(ObsResult { entityName: item.entityName, addedObservations: added })
+                }
+                save_graph(file, g)?
+                mcp.Tool.Result.text(pretty(results)?)
+            },
+            "delete_entities" => {
+                let a = std.json.decode<DeleteEntitiesArgs>(call.arguments_raw)?
+                let kept: Vec<Entity> = []
+                let deleted: u64 = 0
+                for e in g.entities {
+                    if a.entityNames.contains(e.name) { deleted += 1 } else { kept.push(e.clone()) }
+                }
+                g.entities = kept
+                let rk: Vec<Relation> = []
+                for r in g.relations {
+                    if !a.entityNames.contains(r.from) && !a.entityNames.contains(r.to) { rk.push(r.clone()) }
+                }
+                g.relations = rk
+                save_graph(file, g)?
+                let msg = if deleted == a.entityNames.len() {
+                    "Entities deleted successfully"
+                } else {
+                    "Deleted ${deleted} of ${a.entityNames.len()} entities"
+                }
+                mcp.Tool.Result.text(msg)
+            },
+            "delete_observations" => {
+                let a = std.json.decode<DeleteObservationsArgs>(call.arguments_raw)?
+                let count: u64 = 0
+                for del in a.deletions {
+                    for e in mut g.entities {
+                        if e.name == del.entityName {
+                            let kept: Vec<str> = []
+                            let old = e.observations.clone()
+                            for obs in old {
+                                if del.observations.contains(obs) { count += 1 } else { kept.push(obs.clone()) }
+                            }
+                            e.observations = kept
+                        }
+                    }
+                }
+                save_graph(file, g)?
+                mcp.Tool.Result.text("Observations deleted successfully")
+            },
+            "delete_relations" => {
+                let a = std.json.decode<DeleteRelationsArgs>(call.arguments_raw)?
+                let kept: Vec<Relation> = []
+                for r in g.relations {
+                    if !has_relation(a.relations, r) { kept.push(r.clone()) }
+                }
+                g.relations = kept
+                save_graph(file, g)?
+                mcp.Tool.Result.text("Relations deleted successfully")
+            },
+            "read_graph" => {
+                let a = std.json.decode<ReadGraphArgs>(call.arguments_raw)?
+                let ents: Vec<Entity> = []
+                for e in g.entities {
+                    match a.entityTypes {
+                        .Some(types) => { if !types.contains(e.entityType) { continue } },
+                        .None => (),
+                    }
+                    ents.push(Entity {
+                        name: e.name,
+                        entityType: e.entityType,
+                        observations: filter_obs(e.observations, a.observationLimit),
+                    })
+                }
+                let names: Vec<str> = []
+                for e in ents { names.push(e.name.clone()) }
+                let out = Graph { entities: ents, relations: touching(g, names) }
+                mcp.Tool.Result.text(pretty(out)?)
+            },
+            "search_nodes" => {
+                let a = std.json.decode<SearchNodesArgs>(call.arguments_raw)?
+                let q = std.text.lower(a.query)
+                let ents: Vec<Entity> = []
+                for e in g.entities {
+                    if std.text.lower(e.name.clone()).contains(q)
+                        || std.text.lower(e.entityType.clone()).contains(q)
+                        || {
+                            let hit = false
+                            for o in e.observations {
+                                if std.text.lower(o).contains(q) { hit = true }
+                            }
+                            hit
+                        } {
+                        match a.limit {
+                            .Some(n) => { if ents.len() >= n { continue } },
+                            .None => (),
+                        }
+                        ents.push(Entity {
+                            name: e.name,
+                            entityType: e.entityType,
+                            observations: filter_obs(e.observations, a.observationLimit),
+                        })
+                    }
+                }
+                let names: Vec<str> = []
+                for e in ents { names.push(e.name.clone()) }
+                let out = Graph { entities: ents, relations: touching(g, names) }
+                mcp.Tool.Result.text(pretty(out)?)
+            },
+            "open_nodes" => {
+                let a = std.json.decode<OpenNodesArgs>(call.arguments_raw)?
+                let ents: Vec<Entity> = []
+                for e in g.entities {
+                    if a.names.contains(e.name) {
+                        ents.push(Entity {
+                            name: e.name,
+                            entityType: e.entityType,
+                            observations: filter_obs(e.observations, a.observationLimit),
+                        })
+                    }
+                }
+                let out = Graph { entities: ents, relations: touching(g, a.names) }
+                mcp.Tool.Result.text(pretty(out)?)
+            },
+            _ => mcp.Tool.Result.error("unknown tool: ${call.name}"),
+        }
+    } catch {
+        std.sys.IoError { .. } => mcp.Tool.Result.error("io error")
+        std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
+    }
+    (id, res)
+}
+
+pub fn serve_memory() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    try {
+        let argv = std.os.args()
+        let file = if argv.len() > 1 { argv[1] } else { "memory.jsonl" }
+        let catalog = memory_catalog()?
+        let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?
+        let runner = mcp.stdio.Runner.new()
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let (id, out) = memory_dispatch(call, file)
+                    let _ = session.reply_tool(id, move out)
+                },
+                _ => (),
+            }
+        }
+        0
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+    }
+}

@@ -1,0 +1,126 @@
+[
+  {
+    "tool": "git_status",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Repository status:\nOn branch master\nChanges not staged for commit:\n  (use \"git add <file>...\" to update what will be committed)\n  (use \"git restore <file>...\" to discard changes in working directory)\n\tmodified:   a.txt\n\nno changes added to commit (use \"git add\" and/or \"git commit -a\")"
+    },
+    "official": {
+      "isError": false,
+      "text": "Repository status:\nOn branch master\nChanges not staged for commit:\n  (use \"git add <file>...\" to update what will be committed)\n  (use \"git restore <file>...\" to discard changes in working directory)\n\tmodified:   a.txt\n\nno changes added to commit (use \"git add\" and/or \"git commit -a\")"
+    }
+  },
+  {
+    "tool": "git_diff_unstaged",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Unstaged changes:\ndiff --git a/a.txt b/a.txt\nindex e0f5893..13d3634 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n hello\n-blood\n+rust"
+    },
+    "official": {
+      "isError": false,
+      "text": "Unstaged changes:\ndiff --git a/a.txt b/a.txt\nindex e0f5893..13d3634 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n hello\n-blood\n+rust"
+    }
+  },
+  {
+    "tool": "git_diff_staged",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Staged changes:"
+    },
+    "official": {
+      "isError": false,
+      "text": "Staged changes:"
+    }
+  },
+  {
+    "tool": "git_diff_summary",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "scope": "unstaged"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "{\"files\":[{\"path\":\"a.txt\",\"added\":1,\"deleted\":1}]}"
+    },
+    "official": {
+      "isError": false,
+      "text": "{\"files\":[{\"path\":\"a.txt\",\"added\":1,\"deleted\":1}]}"
+    }
+  },
+  {
+    "tool": "git_log",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "max_count": 1
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Commit history:\nCommit: e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t\nDate: 2026-12-26 10:29:08+00:00\nMessage: init"
+    },
+    "official": {
+      "isError": false,
+      "text": "Commit history:\nCommit: e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t\nDate: 2026-12-26 10:29:08+00:00\nMessage: init"
+    }
+  },
+  {
+    "tool": "git_branch",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "branch_type": "local"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "master"
+    },
+    "official": {
+      "isError": false,
+      "text": "master"
+    }
+  },
+  {
+    "tool": "git_show",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "revision": "HEAD"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "commit e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t <t@t>\nDate:   2026-12-26 10:29:08 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
+    },
+    "official": {
+      "isError": false,
+      "text": "commit e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t <t@t>\nDate:   2026-12-26 10:29:08 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
+    }
+  },
+  {
+    "tool": "git_remote",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-89je5ab6"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "No remotes configured"
+    },
+    "official": {
+      "isError": false,
+      "text": "No remotes configured"
+    }
+  }
+]

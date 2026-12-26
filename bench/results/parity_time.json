@@ -1,0 +1,248 @@
+[
+  {
+    "tool": "get_current_time",
+    "args": {
+      "timezone": "Asia/Tokyo"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "timezone": "Asia/Tokyo",
+        "datetime": "2026-12-26T19:19:07+09:00",
+        "day_of_week": "Saturday",
+        "is_dst": false
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "timezone": "Asia/Tokyo",
+        "datetime": "2026-12-26T19:19:07+09:00",
+        "day_of_week": "Saturday",
+        "is_dst": false
+      }
+    }
+  },
+  {
+    "tool": "get_current_time",
+    "args": {
+      "timezone": "America/New_York"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "timezone": "America/New_York",
+        "datetime": "2026-12-26T05:19:07-05:00",
+        "day_of_week": "Saturday",
+        "is_dst": false
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "timezone": "America/New_York",
+        "datetime": "2026-12-26T05:19:07-05:00",
+        "day_of_week": "Saturday",
+        "is_dst": false
+      }
+    }
+  },
+  {
+    "tool": "get_current_time",
+    "args": {
+      "timezone": "UTC"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "timezone": "UTC",
+        "datetime": "2026-12-26T10:19:07+00:00",
+        "day_of_week": "Saturday",
+        "is_dst": false
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "timezone": "UTC",
+        "datetime": "2026-12-26T10:19:07+00:00",
+        "day_of_week": "Saturday",
+        "is_dst": false
+      }
+    }
+  },
+  {
+    "tool": "convert_time",
+    "args": {
+      "source_timezone": "America/New_York",
+      "time": "16:30",
+      "target_timezone": "Asia/Tokyo",
+      "date": "2026-12-26"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "source": {
+          "timezone": "America/New_York",
+          "datetime": "2026-12-26T16:30:00-05:00",
+          "day_of_week": "Saturday",
+          "is_dst": false
+        },
+        "target": {
+          "timezone": "Asia/Tokyo",
+          "datetime": "2026-12-27T06:30:00+09:00",
+          "day_of_week": "Sunday",
+          "is_dst": false
+        },
+        "time_difference": "+14.0h",
+        "later_occurrence": null
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "source": {
+          "timezone": "America/New_York",
+          "datetime": "2026-12-26T16:30:00-05:00",
+          "day_of_week": "Saturday",
+          "is_dst": false
+        },
+        "target": {
+          "timezone": "Asia/Tokyo",
+          "datetime": "2026-12-27T06:30:00+09:00",
+          "day_of_week": "Sunday",
+          "is_dst": false
+        },
+        "time_difference": "+14.0h",
+        "later_occurrence": null
+      }
+    }
+  },
+  {
+    "tool": "convert_time",
+    "args": {
+      "source_timezone": "UTC",
+      "time": "09:00",
+      "target_timezone": "Asia/Kathmandu",
+      "date": "2026-06-15"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "source": {
+          "timezone": "UTC",
+          "datetime": "2026-06-15T09:00:00+00:00",
+          "day_of_week": "Monday",
+          "is_dst": false
+        },
+        "target": {
+          "timezone": "Asia/Kathmandu",
+          "datetime": "2026-06-15T14:45:00+05:45",
+          "day_of_week": "Monday",
+          "is_dst": false
+        },
+        "time_difference": "+5.75h",
+        "later_occurrence": null
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "source": {
+          "timezone": "UTC",
+          "datetime": "2026-06-15T09:00:00+00:00",
+          "day_of_week": "Monday",
+          "is_dst": false
+        },
+        "target": {
+          "timezone": "Asia/Kathmandu",
+          "datetime": "2026-06-15T14:45:00+05:45",
+          "day_of_week": "Monday",
+          "is_dst": false
+        },
+        "time_difference": "+5.75h",
+        "later_occurrence": null
+      }
+    }
+  },
+  {
+    "tool": "convert_time",
+    "args": {
+      "source_timezone": "Europe/London",
+      "time": "12:00",
+      "target_timezone": "America/Los_Angeles",
+      "date": "2026-07-15"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "source": {
+          "timezone": "Europe/London",
+          "datetime": "2026-07-15T12:00:00+01:00",
+          "day_of_week": "Wednesday",
+          "is_dst": true
+        },
+        "target": {
+          "timezone": "America/Los_Angeles",
+          "datetime": "2026-07-15T04:00:00-07:00",
+          "day_of_week": "Wednesday",
+          "is_dst": true
+        },
+        "time_difference": "-8.0h",
+        "later_occurrence": null
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "source": {
+          "timezone": "Europe/London",
+          "datetime": "2026-07-15T12:00:00+01:00",
+          "day_of_week": "Wednesday",
+          "is_dst": true
+        },
+        "target": {
+          "timezone": "America/Los_Angeles",
+          "datetime": "2026-07-15T04:00:00-07:00",
+          "day_of_week": "Wednesday",
+          "is_dst": true
+        },
+        "time_difference": "-8.0h",
+        "later_occurrence": null
+      }
+    }
+  },
+  {
+    "tool": "get_time_ago",
+    "args": {
+      "timezone": "UTC",
+      "days_ago": 1,
+      "hours_ago": 2
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "data": {
+        "timezone": "UTC",
+        "datetime": "2026-12-25T08:19:07+00:00",
+        "day_of_week": "Friday",
+        "is_dst": false
+      }
+    },
+    "official": {
+      "isError": false,
+      "data": {
+        "timezone": "UTC",
+        "datetime": "2026-12-25T08:19:07+00:00",
+        "day_of_week": "Friday",
+        "is_dst": false
+      }
+    }
+  }
+]

@@ -1,0 +1,194 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct TimeResult {
+    pub timezone: str,
+    pub datetime: str,
+    pub day_of_week: str,
+    pub is_dst: bool,
+}
+
+@derive(std.Json)
+pub struct LaterOccurrence {
+    pub note: str,
+    pub source: TimeResult,
+    pub target: TimeResult,
+    pub time_difference: str,
+}
+
+@derive(std.Json)
+pub struct TimeConversionResult {
+    pub source: TimeResult,
+    pub target: TimeResult,
+    pub time_difference: str,
+    pub later_occurrence: Option<LaterOccurrence> = .None,
+}
+
+@derive(std.Json)
+pub struct CurrentTimeArgs {
+    pub timezone: str = "UTC",
+}
+
+@derive(std.Json)
+pub struct TimeAgoArgs {
+    pub timezone: str = "UTC",
+    pub days_ago: u64 = 0,
+    pub hours_ago: u64 = 0,
+    pub minutes_ago: u64 = 0,
+    pub seconds_ago: u64 = 0,
+}
+
+@derive(std.Json)
+pub struct ConvertTimeArgs {
+    pub source_timezone: str = "UTC",
+    pub time: str,
+    pub target_timezone: str = "UTC",
+    pub date: Option<str> = .None,
+}
+
+fn pad2(n: u64) -> str {
+    if n < 10 { return "0${n}" }
+    "${n}"
+}
+
+fn offset_str(secs: i32) -> str {
+    let sign = if secs < 0 { "-" } else { "+" }
+    let abs = if secs < 0 { -secs.to_i64() } else { secs.to_i64() }
+    let h = abs / 3600i64
+    let m = (abs % 3600i64) / 60i64
+    "${sign}${pad2(h.to_u64())}:${pad2(m.to_u64())}"
+}
+
+fn make_time_result(zone: str, t: std.time.Timestamp) -> TimeResult needs { std.sys.Fs } fails { time.TzError, std.sys.IoError } {
+    let tz = time.load_system(zone)?
+    let info = tz.offset_at(t.ns / 1_000_000_000i64)
+    let dt = tz.date_time_at(t)
+    TimeResult {
+        timezone: zone.clone(),
+        datetime: "${std.time.format_date(dt.date)}T${std.time.format_time(dt.time)}${offset_str(info.offset_secs)}",
+        day_of_week: std.time.weekday_long(std.time.weekday(dt.date)),
+        is_dst: info.is_dst,
+    }
+}
+
+fn parse_hms(s: str) -> u64 fails { std.Malformed, std.Overflow } {
+    let parts = s.split(":")
+    if parts.len() < 2 { fail std.Malformed { at: 0 } }
+    let h = std.num.parse_u64(parts[0])?
+    let m = std.num.parse_u64(parts[1])?
+    let sec_part = if parts.len() > 2 { parts[2].split(".")[0] } else { "0" }
+    let sec = std.num.parse_u64(sec_part)?
+    (h * 3600u64) + (m * 60u64) + sec
+}
+
+fn diff_str(target_secs: i32, source_secs: i32) -> str {
+    let hours: f64 = (target_secs.to_f64() - source_secs.to_f64()) / 3600.0
+    let tenths = std.text.fmt_f64_fixed(hours * 10.0, 1)
+    let num = if tenths.ends_with(".0") {
+        std.text.fmt_f64_fixed(hours, 1)
+    } else {
+        std.text.fmt_f64_fixed(hours, 2)
+    }
+    let signed = if hours >= 0.0 { "+${num}" } else { num }
+    "${signed}h"
+}
+
+pub fn time_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let tools: Vec<mcp.Tool> = []
+    tools.push(mcp.Tool.new("get_current_time", "Get current time in a specific timezone.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"timezone":{"type":"string","default":"UTC"}}}"#))?)
+    tools.push(mcp.Tool.new("convert_time", "Convert time between timezones.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"source_timezone":{"type":"string","default":"UTC"},"time":{"type":"string"},"target_timezone":{"type":"string","default":"UTC"},"date":{"type":"string"}},"required":["time"]}"#))?)
+    tools.push(mcp.Tool.new("get_time_ago", "Get the time a given number of days, hours, minutes and seconds ago in a specific timezone.", mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"timezone":{"type":"string","default":"UTC"},"days_ago":{"type":"integer","minimum":0,"default":0},"hours_ago":{"type":"integer","minimum":0,"default":0},"minutes_ago":{"type":"integer","minimum":0,"default":0},"seconds_ago":{"type":"integer","minimum":0,"default":0}}}"#))?)
+    mcp.Catalog.new(tools: tools)?
+}
+
+pub fn time_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs { std.sys.Fs, std.sys.Clock } {
+    let id = call.id.clone()
+    let res = try {
+        match call.name {
+            "get_current_time" => {
+                let a = std.json.decode<CurrentTimeArgs>(call.arguments_raw)?
+                let r = make_time_result(a.timezone, std.sys.Clock.wall())?
+                mcp.Tool.Result.structured(r)?
+            },
+            "get_time_ago" => {
+                let a = std.json.decode<TimeAgoArgs>(call.arguments_raw)?
+                let span = (a.days_ago * 86400u64) + (a.hours_ago * 3600u64) + (a.minutes_ago * 60u64) + a.seconds_ago
+                let now = std.sys.Clock.wall()
+                let past = std.time.Timestamp { ns: now.ns - span.to_i64() * 1_000_000_000i64 }
+                let r = make_time_result(a.timezone, past)?
+                mcp.Tool.Result.structured(r)?
+            },
+            "convert_time" => {
+                let a = std.json.decode<ConvertTimeArgs>(call.arguments_raw)?
+                let src_tz = time.load_system(a.source_timezone)?
+                let dst_tz = time.load_system(a.target_timezone)?
+                let now = std.sys.Clock.wall()
+                let date = match a.date {
+                    .Some(d) => std.time.parse_date(d)?
+                    .None => src_tz.date_time_at(now).date,
+                }
+                let hms = parse_hms(a.time)?
+                let wall = (std.time.days_from_civil(date) * 86400i64) + hms.to_i64()
+                let off1 = src_tz.offset_at(wall).offset_secs
+                let utc = wall - off1.to_i64()
+                let off2 = src_tz.offset_at(utc).offset_secs
+                let final_utc = wall - off2.to_i64()
+                let src_info = src_tz.offset_at(final_utc)
+                let dst_info = dst_tz.offset_at(final_utc)
+                let src_t = std.time.Timestamp { ns: final_utc * 1_000_000_000i64 }
+                let dst_t = dst_tz.date_time_at(src_t)
+                let sdt = src_tz.date_time_at(src_t)
+                let source = TimeResult {
+                    timezone: a.source_timezone,
+                    datetime: "${std.time.format_date(sdt.date)}T${std.time.format_time(sdt.time)}${offset_str(src_info.offset_secs)}",
+                    day_of_week: std.time.weekday_long(std.time.weekday(sdt.date)),
+                    is_dst: src_info.is_dst,
+                }
+                let target = TimeResult {
+                    timezone: a.target_timezone,
+                    datetime: "${std.time.format_date(dst_t.date)}T${std.time.format_time(dst_t.time)}${offset_str(dst_info.offset_secs)}",
+                    day_of_week: std.time.weekday_long(std.time.weekday(dst_t.date)),
+                    is_dst: dst_info.is_dst,
+                }
+                let diff = diff_str(dst_info.offset_secs, src_info.offset_secs)
+                let out = TimeConversionResult {
+                    source,
+                    target,
+                    time_difference: diff,
+                    later_occurrence: .None,
+                }
+                mcp.Tool.Result.structured(out)?
+            },
+            _ => mcp.Tool.Result.error("unknown tool: ${call.name}"),
+        }
+    } catch {
+        time.TzError { .. } => mcp.Tool.Result.error("invalid timezone")
+        std.sys.IoError { .. } => mcp.Tool.Result.error("io error")
+        std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
+        std.Malformed { .. } => mcp.Tool.Result.error("invalid date or time")
+        std.Overflow { .. } => mcp.Tool.Result.error("time out of range")
+        mcp.Error { message, .. } => mcp.Tool.Result.error(message)
+    }
+    (id, res)
+}
+
+pub fn serve_time() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    try {
+        let catalog = time_catalog()?
+        let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp", "0.0.1"), move catalog)?
+        let runner = mcp.stdio.Runner.new()
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let (id, out) = time_dispatch(call)
+                    let _ = session.reply_tool(id, move out)
+                },
+                _ => (),
+            }
+        }
+        0
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("bloodmcp: $message"); 1 }
+    }
+}

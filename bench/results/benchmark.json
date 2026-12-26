@@ -2,6 +2,7 @@
   "date": "2026-12-26",
   "machine": "InstaBox free sandbox: 4 vCPU, 8 GiB RAM, x86-64, Debian 13",
   "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0",
+  "binary": "dist/bloodmcp (1.4 MiB, all core servers; dist/bloodmcp-fetch 2.1 MiB separate beta binary)",
   "command": "python3 bench/mcp_bench.py --binary /data/bloodmcp/dist/bloodmcp --compare --rounds 10",
   "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete); median of 10 runs",
   "rounds": 10,
@@ -9,30 +10,38 @@
     {
       "label": "bloodmcp",
       "cold_start_ms": 0.5,
-      "cold_start_min_ms": 0.4,
-      "peak_rss_mib": 2.4,
+      "cold_start_min_ms": 0.5,
+      "peak_rss_mib": 2.9,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     },
     {
       "label": "official-node",
       "version": "@modelcontextprotocol/server-filesystem@2.6.0",
-      "cold_start_ms": 365.4,
-      "cold_start_min_ms": 344.0,
-      "peak_rss_mib": 102.7,
+      "cold_start_ms": 388.5,
+      "cold_start_min_ms": 350.5,
+      "peak_rss_mib": 100.5,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     },
     {
       "label": "rust-mcp-filesystem",
       "version": "0.5.1",
-      "cold_start_ms": 28.3,
-      "cold_start_min_ms": 24.1,
-      "peak_rss_mib": 53.8,
+      "cold_start_ms": 30.0,
+      "cold_start_min_ms": 26.8,
+      "peak_rss_mib": 52.6,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     }
   ],
+  "parity": {
+    "filesystem": "18/18 (bench/results/parity.json)",
+    "memory": "11/11 (bench/results/parity_memory.json)",
+    "sequential-thinking": "3/3 (bench/results/parity_thinking.json)",
+    "time": "7/7 (bench/results/parity_time.json)",
+    "git": "8/8 read-only cases (bench/results/parity_git.json)",
+    "fetch": "beta: example.com fetched, private/cleartext refused; simple HTML-to-text (no readability.js)"
+  },
   "conformance": {
     "kit": "@modelcontextprotocol/conformance@0.1.16",
     "transport": "stdio via tests/conformance_bridge.py",

@@ -1,0 +1,227 @@
+[
+  {
+    "tool": "create_entities",
+    "args": {
+      "entities": [
+        {
+          "name": "Alice",
+          "entityType": "person",
+          "observations": [
+            "likes Rust",
+            "works on Blood"
+          ]
+        },
+        {
+          "name": "Blood",
+          "entityType": "project",
+          "observations": [
+            "systems language"
+          ]
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[\n  {\n    \"name\": \"Alice\",\n    \"entityType\": \"person\",\n    \"observations\": [\n      \"likes Rust\",\n      \"works on Blood\"\n    ]\n  },\n  {\n    \"name\": \"Blood\",\n    \"entityType\": \"project\",\n    \"observations\": [\n      \"systems language\"\n    ]\n  }\n]"
+    },
+    "official": {
+      "isError": false,
+      "text": "[\n  {\n    \"name\": \"Alice\",\n    \"entityType\": \"person\",\n    \"observations\": [\n      \"likes Rust\",\n      \"works on Blood\"\n    ]\n  },\n  {\n    \"name\": \"Blood\",\n    \"entityType\": \"project\",\n    \"observations\": [\n      \"systems language\"\n    ]\n  }\n]"
+    }
+  },
+  {
+    "tool": "create_entities",
+    "args": {
+      "entities": [
+        {
+          "name": "Alice",
+          "entityType": "person",
+          "observations": [
+            "duplicate ignored"
+          ]
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[]\nSkipped 1 entity that already exists: Alice. Its observations were not added; use add_observations for existing entities."
+    },
+    "official": {
+      "isError": false,
+      "text": "[]\nSkipped 1 entity that already exists: Alice. Its observations were not added; use add_observations for existing entities."
+    }
+  },
+  {
+    "tool": "create_relations",
+    "args": {
+      "relations": [
+        {
+          "from": "Alice",
+          "to": "Blood",
+          "relationType": "contributes_to"
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[\n  {\n    \"from\": \"Alice\",\n    \"to\": \"Blood\",\n    \"relationType\": \"contributes_to\"\n  }\n]"
+    },
+    "official": {
+      "isError": false,
+      "text": "[\n  {\n    \"from\": \"Alice\",\n    \"to\": \"Blood\",\n    \"relationType\": \"contributes_to\"\n  }\n]"
+    }
+  },
+  {
+    "tool": "create_relations",
+    "args": {
+      "relations": [
+        {
+          "from": "Alice",
+          "to": "Blood",
+          "relationType": "contributes_to"
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[]\nSkipped 1 relation that already exists: Alice -[contributes_to]-> Blood. It is already in the graph, so nothing was added for it."
+    },
+    "official": {
+      "isError": false,
+      "text": "[]\nSkipped 1 relation that already exists: Alice -[contributes_to]-> Blood. It is already in the graph, so nothing was added for it."
+    }
+  },
+  {
+    "tool": "add_observations",
+    "args": {
+      "observations": [
+        {
+          "entityName": "Alice",
+          "contents": [
+            "drinks tea",
+            "likes Rust"
+          ]
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "[\n  {\n    \"entityName\": \"Alice\",\n    \"addedObservations\": [\n      \"drinks tea\"\n    ]\n  }\n]"
+    },
+    "official": {
+      "isError": false,
+      "text": "[\n  {\n    \"entityName\": \"Alice\",\n    \"addedObservations\": [\n      \"drinks tea\"\n    ]\n  }\n]"
+    }
+  },
+  {
+    "tool": "read_graph",
+    "args": {},
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Alice\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"likes Rust\",\n        \"works on Blood\",\n        \"drinks tea\"\n      ]\n    },\n    {\n      \"name\": \"Blood\",\n      \"entityType\": \"project\",\n      \"observations\": [\n        \"systems language\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"Alice\",\n      \"to\": \"Blood\",\n      \"relationType\": \"contributes_to\"\n    }\n  ]\n}"
+    },
+    "official": {
+      "isError": false,
+      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Alice\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"likes Rust\",\n        \"works on Blood\",\n        \"drinks tea\"\n      ]\n    },\n    {\n      \"name\": \"Blood\",\n      \"entityType\": \"project\",\n      \"observations\": [\n        \"systems language\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"Alice\",\n      \"to\": \"Blood\",\n      \"relationType\": \"contributes_to\"\n    }\n  ]\n}"
+    }
+  },
+  {
+    "tool": "search_nodes",
+    "args": {
+      "query": "rust"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Alice\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"likes Rust\",\n        \"works on Blood\",\n        \"drinks tea\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"Alice\",\n      \"to\": \"Blood\",\n      \"relationType\": \"contributes_to\"\n    }\n  ]\n}"
+    },
+    "official": {
+      "isError": false,
+      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Alice\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"likes Rust\",\n        \"works on Blood\",\n        \"drinks tea\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"Alice\",\n      \"to\": \"Blood\",\n      \"relationType\": \"contributes_to\"\n    }\n  ]\n}"
+    }
+  },
+  {
+    "tool": "open_nodes",
+    "args": {
+      "names": [
+        "Alice",
+        "Missing"
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Alice\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"likes Rust\",\n        \"works on Blood\",\n        \"drinks tea\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"Alice\",\n      \"to\": \"Blood\",\n      \"relationType\": \"contributes_to\"\n    }\n  ]\n}"
+    },
+    "official": {
+      "isError": false,
+      "text": "{\n  \"entities\": [\n    {\n      \"name\": \"Alice\",\n      \"entityType\": \"person\",\n      \"observations\": [\n        \"likes Rust\",\n        \"works on Blood\",\n        \"drinks tea\"\n      ]\n    }\n  ],\n  \"relations\": [\n    {\n      \"from\": \"Alice\",\n      \"to\": \"Blood\",\n      \"relationType\": \"contributes_to\"\n    }\n  ]\n}"
+    }
+  },
+  {
+    "tool": "delete_observations",
+    "args": {
+      "deletions": [
+        {
+          "entityName": "Alice",
+          "observations": [
+            "drinks tea"
+          ]
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Observations deleted successfully"
+    },
+    "official": {
+      "isError": false,
+      "text": "Observations deleted successfully"
+    }
+  },
+  {
+    "tool": "delete_relations",
+    "args": {
+      "relations": [
+        {
+          "from": "Alice",
+          "to": "Blood",
+          "relationType": "contributes_to"
+        }
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Relations deleted successfully"
+    },
+    "official": {
+      "isError": false,
+      "text": "Relations deleted successfully"
+    }
+  },
+  {
+    "tool": "delete_entities",
+    "args": {
+      "entityNames": [
+        "Blood"
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Entities deleted successfully"
+    },
+    "official": {
+      "isError": false,
+      "text": "Entities deleted successfully"
+    }
+  }
+]
