@@ -2,7 +2,7 @@
   "date": "2026-12-26",
   "machine": "InstaBox free sandbox: 4 vCPU, 8 GiB RAM, x86-64, Debian 13",
   "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0",
-  "binary": "dist/bloodmcp (all core servers + pin + supervise; 1,695,672 bytes; dist/bloodmcp-fetch is a separate beta binary)",
+  "binary": "dist/bloodmcp (all core servers + pin + supervise; 1,695,672 bytes; dist/bloodmcp-fetch is a separate binary)",
   "command": "python3 bench/mcp_bench.py --binary /data/bloodmcp/dist/bloodmcp --compare --rounds 10",
   "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete; --allow-unconfirmed-delete on bloodmcp and official so delete succeeds); median of 10 runs",
   "rounds": 10,
@@ -36,8 +36,8 @@
   ],
   "all_servers": "bench/results/benchmark_all.json (all six servers vs official Node/Python counterparts, plus rust-mcp-filesystem for filesystem; 0 tool errors)",
   "unit_tests": {
-    "core": "55 passing (blood test)",
-    "fetch": "4 passing (blood test)",
+    "core": "64 passing (blood test)",
+    "fetch": "16 passing (blood test)",
     "fixture": "6 passing (blood test)"
   },
   "parity": {
@@ -46,7 +46,7 @@
     "sequential-thinking": "3/3 (bench/results/parity_thinking.json)",
     "time": "9/9 (bench/results/parity_time.json) incl. DST fall-back ambiguity and spring-forward gap",
     "git": "14/14 (bench/results/parity_git.json) incl. 6 mutation tools",
-    "fetch": "beta: example.com fetched and cleaned (script/style stripped); private addresses refused; 4 unit tests",
+    "fetch": "13/13 differential parity cases vs mcp-server-fetch (9 byte-for-byte identical), 16 unit tests; robots.txt, Readability-style Markdown extraction, charset/content-type handling",
     "supervise": "44-check e2e demo (tests/supervise_demo.py): prefixed tools, lazy spawn, reuse, idle stop, cache, pin drift blocking, maxMemoryMB recycling, config validation"
   },
   "pinning": {

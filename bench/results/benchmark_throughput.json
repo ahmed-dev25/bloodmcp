@@ -10,19 +10,19 @@
       "n_seq": 200,
       "n_pipe": 100,
       "bloodmcp": {
-        "seq_calls_per_s": 44396.8,
-        "seq_p50_ms": 0.018,
-        "seq_p95_ms": 0.032,
-        "pipelined_calls_per_s": 215635.3,
-        "pipelined_amortized_ms": 0.005,
+        "seq_calls_per_s": 54102.8,
+        "seq_p50_ms": 0.017,
+        "seq_p95_ms": 0.021,
+        "pipelined_calls_per_s": 224568.7,
+        "pipelined_amortized_ms": 0.004,
         "errors": 0
       },
       "official": {
-        "seq_calls_per_s": 1398.5,
-        "seq_p50_ms": 0.452,
-        "seq_p95_ms": 1.909,
-        "pipelined_calls_per_s": 6920.8,
-        "pipelined_amortized_ms": 0.144,
+        "seq_calls_per_s": 3306.0,
+        "seq_p50_ms": 0.195,
+        "seq_p95_ms": 0.416,
+        "pipelined_calls_per_s": 13895.4,
+        "pipelined_amortized_ms": 0.072,
         "errors": 0
       }
     },
@@ -32,19 +32,19 @@
       "n_seq": 200,
       "n_pipe": 100,
       "bloodmcp": {
-        "seq_calls_per_s": 9660.6,
-        "seq_p50_ms": 0.01,
-        "seq_p95_ms": 0.29,
-        "pipelined_calls_per_s": 303753.8,
+        "seq_calls_per_s": 60955.5,
+        "seq_p50_ms": 0.016,
+        "seq_p95_ms": 0.017,
+        "pipelined_calls_per_s": 294455.4,
         "pipelined_amortized_ms": 0.003,
         "errors": 0
       },
       "official": {
-        "seq_calls_per_s": 1678.9,
-        "seq_p50_ms": 0.365,
-        "seq_p95_ms": 1.475,
-        "pipelined_calls_per_s": 9340.6,
-        "pipelined_amortized_ms": 0.107,
+        "seq_calls_per_s": 4234.8,
+        "seq_p50_ms": 0.131,
+        "seq_p95_ms": 0.397,
+        "pipelined_calls_per_s": 14455.3,
+        "pipelined_amortized_ms": 0.069,
         "errors": 0
       }
     },
@@ -54,19 +54,19 @@
       "n_seq": 200,
       "n_pipe": 100,
       "bloodmcp": {
-        "seq_calls_per_s": 62471.1,
+        "seq_calls_per_s": 87094.6,
         "seq_p50_ms": 0.011,
-        "seq_p95_ms": 0.038,
-        "pipelined_calls_per_s": 236135.9,
+        "seq_p95_ms": 0.012,
+        "pipelined_calls_per_s": 249868.8,
         "pipelined_amortized_ms": 0.004,
         "errors": 0
       },
       "official": {
-        "seq_calls_per_s": 2508.5,
-        "seq_p50_ms": 0.387,
-        "seq_p95_ms": 0.899,
-        "pipelined_calls_per_s": 17235.5,
-        "pipelined_amortized_ms": 0.058,
+        "seq_calls_per_s": 6141.8,
+        "seq_p50_ms": 0.081,
+        "seq_p95_ms": 0.267,
+        "pipelined_calls_per_s": 22257.6,
+        "pipelined_amortized_ms": 0.045,
         "errors": 0
       }
     },
@@ -76,19 +76,19 @@
       "n_seq": 200,
       "n_pipe": 100,
       "bloodmcp": {
-        "seq_calls_per_s": 18704.7,
-        "seq_p50_ms": 0.02,
-        "seq_p95_ms": 0.06,
-        "pipelined_calls_per_s": 148015.9,
-        "pipelined_amortized_ms": 0.007,
+        "seq_calls_per_s": 91326.5,
+        "seq_p50_ms": 0.01,
+        "seq_p95_ms": 0.011,
+        "pipelined_calls_per_s": 273951.6,
+        "pipelined_amortized_ms": 0.004,
         "errors": 0
       },
       "official": {
-        "seq_calls_per_s": 614.4,
-        "seq_p50_ms": 1.562,
-        "seq_p95_ms": 2.549,
-        "pipelined_calls_per_s": 613.9,
-        "pipelined_amortized_ms": 1.629,
+        "seq_calls_per_s": 1008.1,
+        "seq_p50_ms": 0.905,
+        "seq_p95_ms": 1.51,
+        "pipelined_calls_per_s": 1057.5,
+        "pipelined_amortized_ms": 0.946,
         "errors": 0
       }
     },
@@ -98,19 +98,19 @@
       "n_seq": 100,
       "n_pipe": 50,
       "bloodmcp": {
-        "seq_calls_per_s": 805.3,
-        "seq_p50_ms": 1.221,
-        "seq_p95_ms": 1.977,
-        "pipelined_calls_per_s": 970.9,
-        "pipelined_amortized_ms": 1.03,
+        "seq_calls_per_s": 1214.2,
+        "seq_p50_ms": 0.742,
+        "seq_p95_ms": 1.177,
+        "pipelined_calls_per_s": 1370.8,
+        "pipelined_amortized_ms": 0.73,
         "errors": 0
       },
       "official": {
-        "seq_calls_per_s": 336.4,
-        "seq_p50_ms": 2.715,
-        "seq_p95_ms": 4.769,
-        "pipelined_calls_per_s": 364.7,
-        "pipelined_amortized_ms": 2.742,
+        "seq_calls_per_s": 502.3,
+        "seq_p50_ms": 1.745,
+        "seq_p95_ms": 3.148,
+        "pipelined_calls_per_s": 392.2,
+        "pipelined_amortized_ms": 2.55,
         "errors": 0
       }
     },
@@ -120,19 +120,19 @@
       "n_seq": 10,
       "n_pipe": 10,
       "bloodmcp": {
-        "seq_calls_per_s": 62.8,
-        "seq_p50_ms": 15.594,
-        "seq_p95_ms": 19.763,
-        "pipelined_calls_per_s": 63.0,
-        "pipelined_amortized_ms": 15.861,
+        "seq_calls_per_s": 35.2,
+        "seq_p50_ms": 27.746,
+        "seq_p95_ms": 33.439,
+        "pipelined_calls_per_s": 35.6,
+        "pipelined_amortized_ms": 28.051,
         "errors": 0
       },
       "official": {
-        "seq_calls_per_s": 1.8,
-        "seq_p50_ms": 544.536,
-        "seq_p95_ms": 588.022,
-        "pipelined_calls_per_s": 5.4,
-        "pipelined_amortized_ms": 185.823,
+        "seq_calls_per_s": 2.1,
+        "seq_p50_ms": 478.117,
+        "seq_p95_ms": 506.011,
+        "pipelined_calls_per_s": 6.0,
+        "pipelined_amortized_ms": 166.728,
         "errors": 0
       }
     }
@@ -140,6 +140,6 @@
   "concurrent_six": {
     "note": "all six servers of one stack spawned concurrently, initialized + tools/list, sum of peak RSS (VmHWM), median of rounds",
     "bloodmcp_mib": 19.7,
-    "official_mib": 425.1
+    "official_mib": 427.2
   }
 }

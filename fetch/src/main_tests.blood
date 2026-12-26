@@ -1,26 +1,153 @@
 namespace bloodmcp_fetch
 
-test "strips script and style blocks" {
-    let got = html_to_text("<html><head><style>body{color:red}</style><script>alert(1)</script></head><body><p>Hello</p></body></html>")
-    assert got == "Hello"
+test "decodes named and numeric entities" {
+    let s = decode_entities("a &amp; b &lt; c &#65; &#x42; &mdash; &unknown;")
+    assert s.contains("a & b < c A B")
+    assert s.contains("—")
+    assert s.contains("&unknown;")
 }
 
-test "converts headings and list items" {
-    let got = html_to_text("<h1>Title</h1><p>Intro</p><ul><li>one</li><li>two</li></ul>")
-    assert got.contains("# Title")
-    assert got.contains("- one")
-    assert got.contains("- two")
+test "markdown headings paragraphs and inline markup" {
+    let h = "<html><body><h1>Title</h1><p>Hello <strong>bold</strong> and <em>em</em> with <code>x_y</code>.</p></body></html>"
+    let md = html_to_markdown(h)
+    assert md.contains("# Title")
+    assert md.contains("**bold**")
+    assert md.contains("*em*")
+    assert md.contains("`x_y`")
 }
 
-test "decodes basic entities and collapses blank lines" {
-    let got = html_to_text("<p>a &amp; b</p><p></p><p>c &lt; d</p>")
-    assert got == "a & b\nc < d"
+test "markdown links images lists and code blocks" {
+    let h = "<body><p>See <a href=\"/docs\">docs</a> and <img src=\"/x.png\" alt=\"pic\"></p><ul><li>one</li><li>two</li></ul><ol><li>first</li><li>second</li></ol><pre><code>let x = 1;\nlet y = 2;</code></pre></body>"
+    let md = html_to_markdown(h)
+    assert md.contains("[docs](/docs)")
+    assert md.contains("![pic](/x.png)")
+    assert md.contains("* one")
+    assert md.contains("* two")
+    assert md.contains("1. first")
+    assert md.contains("2. second")
+    assert md.contains("```")
+    assert md.contains("let x = 1;")
 }
 
-test "slices characters safely" {
+test "title is prepended once and comes from the title tag" {
+    let h = "<html><head><title>My Page</title></head><body><p>Body text.</p></body></html>"
+    let md = html_to_markdown(h)
+    assert md.starts_with("# My Page")
+    assert md.contains("Body text.")
+    let h2 = "<html><head><title>My Page</title></head><body><h1>My Page</h1><p>Body.</p></body></html>"
+    let md2 = html_to_markdown(h2)
+    assert md2.starts_with("# My Page")
+    assert !md2.contains("# My Page\n\n# My Page")
+}
+
+test "skips scripts styles nav and hidden elements" {
+    let h = "<body><nav>Menu <a href=\"/x\">X</a></nav><script>var a=1;</script><style>.a{}</style><p>Visible text</p><div hidden>hidden text</div><div style=\"display: none\">also hidden</div><footer>footer text</footer></body>"
+    let md = html_to_markdown(h)
+    assert md.contains("Visible text")
+    assert !md.contains("Menu")
+    assert !md.contains("var a")
+    assert !md.contains("hidden text")
+    assert !md.contains("also hidden")
+    assert !md.contains("footer text")
+}
+
+test "prefers article content over page chrome" {
+    let words = repeat_str("word ", 80u64)
+    let art = "<article><h2>Real</h2><p>${words}</p></article>"
+    let h = "<body><div><p>sidebar chrome</p></div>${art}<div><p>footer chrome</p></div></body>"
+    let md = html_to_markdown(h)
+    assert md.contains("## Real")
+    assert md.contains("word word")
+    assert !md.contains("sidebar chrome")
+    assert !md.contains("footer chrome")
+}
+
+test "table becomes a GFM table" {
+    let h = "<body><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table></body>"
+    let md = html_to_markdown(h)
+    assert md.contains("| A | B |")
+    assert md.contains("| --- | --- |")
+    assert md.contains("| 1 | 2 |")
+}
+
+test "blockquote prefixes lines" {
+    let md = html_to_markdown("<body><blockquote><p>quoted words</p></blockquote></body>")
+    assert md.contains("> quoted words")
+}
+
+test "parse html captures title and closes unclosed tags" {
+    let d = parse_html("<html><head><title> Hello  World </title></head><body><p>one<p>two<ul><li>a<li>b</ul></body></html>")
+    assert d.title == "Hello World"
+    let md = html_to_markdown("<body><p>one<p>two<ul><li>a<li>b</ul></body>")
+    assert md.contains("one")
+    assert md.contains("two")
+    assert md.contains("* a")
+    assert md.contains("* b")
+}
+
+test "robots parser matches agents and rules" {
+    let txt = "User-agent: *\nDisallow: /private\nAllow: /private/public\n\nUser-agent: OtherBot\nDisallow: /\n"
+    let r = parse_robots(txt)
+    assert robots_allowed(r.clone(), "modelcontextprotocol", "/")
+    assert !robots_allowed(r.clone(), "modelcontextprotocol", "/private/x")
+    assert robots_allowed(r.clone(), "modelcontextprotocol", "/private/public/doc")
+    assert robots_allowed(r, "modelcontextprotocol", "/public")
+}
+
+test "robots specific agent group overrides wildcard" {
+    let txt = "User-agent: *\nDisallow: /\n\nUser-agent: ModelContextProtocol\nAllow: /\nDisallow: /secret\n"
+    let r = parse_robots(txt)
+    assert robots_allowed(r.clone(), "modelcontextprotocol", "/page")
+    assert !robots_allowed(r, "modelcontextprotocol", "/secret/x")
+}
+
+test "robots wildcard and end-anchor rules" {
+    assert rule_matches("/a*b", "/aXXXb")
+    assert rule_matches("/*.pdf$", "/doc/file.pdf")
+    assert !rule_matches("/*.pdf$", "/doc/file.pdf?x=1")
+    assert rule_matches("/private", "/private/page")
+    assert !rule_matches("/private$", "/private/page")
+}
+
+test "url helpers" {
+    assert url_origin("https://example.com/a/b?c=1#d") == "https://example.com"
+    assert url_origin("http://example.com:8080/x") == "http://example.com:8080"
+    assert url_path("https://example.com/a/b?c=1#d") == "/a/b?c=1"
+    assert url_path("https://example.com") == "/"
+    assert normalize_url("https://example.com") == "https://example.com/"
+    assert normalize_url("https://example.com?x=1") == "https://example.com/?x=1"
+    assert normalize_url("https://example.com/page") == "https://example.com/page"
+    assert normalize_url("https://example.com/") == "https://example.com/"
+}
+
+test "charset parsing and decoding" {
+    assert parse_charset("text/html; charset=UTF-8") == "utf-8"
+    assert parse_charset("text/html; charset=\"ISO-8859-1\"") == "iso-8859-1"
+    assert meta_charset("<html><head><meta charset=\"windows-1252\"></head>") == "windows-1252"
+    let b: Vec<u8> = [233u8, 128u8]
+    assert decode_text(b.clone(), "windows-1252") == "é€"
+    assert decode_text(b, "iso-8859-1") == "é\u{80}"
+}
+
+test "slice_chars and truncation notice" {
     let s = "héllo wörld"
-    let got = slice_chars(s, 0, 5)
-    assert got == "héllo"
+    assert slice_chars(s, 0, 5) == "héllo"
     assert slice_chars(s, 6, 100) == "wörld"
     assert slice_chars(s, 100, 10) == ""
+    let r = format_result("https://x.test/", "abcdefghij", "", 0, 4)
+    assert r.starts_with("Contents of https://x.test/:\n")
+    assert r.contains("abcd")
+    assert r.contains("<error>Content truncated. Call the fetch tool with a start_index of 4 to get more content.</error>")
+    let r2 = format_result("https://x.test/", "abcdefghij", "PREFIX", 20, 4)
+    assert r2.contains("<error>No more content available.</error>")
+    let r3 = format_result("https://x.test/", "abcdefghij", "", 8, 4)
+    assert r3.ends_with("ij")
+    assert !r3.contains("truncated")
+}
+
+test "html_to_text returns main text" {
+    let t = html_to_text("<body><h1>Hello</h1><script>x</script><p>World <b>bold</b></p></body>")
+    assert t.contains("Hello")
+    assert t.contains("World bold")
+    assert !t.contains("x")
 }

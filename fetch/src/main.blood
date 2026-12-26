@@ -6,50 +6,30 @@ pub struct FetchArgs {
     pub max_length: u64 = 5000,
     pub start_index: u64 = 0,
     pub raw: bool = false,
+    pub timeout_ms: u64 = 30000,
 }
 
-fn strip_blocks(s: str, open: str, close: str) -> str {
-    let out = s.clone()
-    while true {
-        let a = out.find(open) ?? out.len()
-        if a >= out.len() { break }
-        let after = out[a + open.len()..]
-        let b = after.find(close) ?? (after.len() - 1u64)
-        let tail = if b + close.len() <= after.len() { after[b + close.len()..] } else { "" }
-        out = "${out[0..a]} ${tail.clone()}"
-    }
-    out
+@derive(std.Show)
+pub struct FetchError {
+    pub message: str,
 }
 
-fn html_to_text(s: str) -> str {
-    let work = strip_blocks(strip_blocks(s, "<script", "</script>"), "<style", "</style>")
-        .replace("<h1>", "\n# ").replace("<h2>", "\n## ").replace("<h3>", "\n### ")
-        .replace("</p>", "\n").replace("<br>", "\n").replace("<br/>", "\n")
-        .replace("</div>", "\n").replace("</li>", "\n").replace("</h1>", "\n")
-        .replace("</h2>", "\n").replace("</h3>", "\n").replace("</tr>", "\n")
-        .replace("<li>", "- ")
-    let pieces = work.split("<")
-    let out = ""
-    for p in pieces {
-        if p.contains(">") {
-            let at = p.find(">") ?? 0
-            out.push(p[at + 1..])
-        } else {
-            out.push(p)
-        }
+const USER_AGENT: str = "ModelContextProtocol/1.0 (Autonomous; +https://github.com/modelcontextprotocol/servers)"
+const MAX_BYTES: u64 = 5 * 1024 * 1024
+const MAX_ROBOTS_BYTES: u64 = 512 * 1024
+const MARKDOWN_ACCEPT: str = "text/markdown, text/html;q=0.9, */*;q=0.8"
+
+fn char_len(s: str) -> u64 {
+    let count: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if (s.byte(i) & 192u8) != 128u8 { count += 1 }
+        i += 1
     }
-    let clean = out.replace("&amp;", "&").replace("&lt;", "<")
-        .replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
-        .replace("&nbsp;", " ")
-    let lines: Vec<str> = []
-    for l in clean.lines() {
-        let t = l.trim()
-        if t != "" { lines.push(t.clone()) }
-    }
-    std.text.join(lines, "\n")
+    count
 }
 
-fn slice_chars(s: str, start: u64, max_len: u64) -> str {
+pub fn slice_chars(s: str, start: u64, max_len: u64) -> str {
     let ci: u64 = 0
     let bstart: u64 = s.len()
     let bend: u64 = s.len()
@@ -63,18 +43,250 @@ fn slice_chars(s: str, start: u64, max_len: u64) -> str {
         }
         i += 1
     }
-    if start >= ci && bend == s.len() && bstart == s.len() { return "" }
-    if bstart > bend { return "" }
+    if start >= ci && bend == s.len() && bstart == s.len() { return "".clone() }
+    if bstart > bend { return "".clone() }
     s[bstart..bend].clone()
 }
 
-fn fetch_tool() -> mcp.Tool fails { mcp.Error } {
-    let schema = mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"url":{"type":"string","format":"uri"},"max_length":{"type":"integer","minimum":1,"maximum":999999,"default":5000},"start_index":{"type":"integer","minimum":0,"default":0},"raw":{"type":"boolean","default":false}},"required":["url"]}"#)?
-    mcp.Tool.new("fetch", "Fetch a URL and convert its HTML content to Markdown/text for efficient LLM use.", move schema)
+// ---------- charset decoding ----------
+
+fn parse_charset(ct: str) -> str {
+    let low = std.text.ascii_lower_str(ct.clone())
+    let at = low.find("charset=") ?? return "".clone()
+    let rest = low[at + 8u64..]
+    let rest = if rest.starts_with("\"") || rest.starts_with("'") { rest[1u64..].clone() } else { rest.clone() }
+    let mut_end = rest.find(";") ?? rest.len()
+    let sp = rest.find(" ") ?? rest.len()
+    let q1 = rest.find("\"") ?? rest.len()
+    let q2 = rest.find("'") ?? rest.len()
+    if sp < mut_end { mut_end = sp }
+    if q1 < mut_end { mut_end = q1 }
+    if q2 < mut_end { mut_end = q2 }
+    rest[0..mut_end].trim().clone()
 }
 
-pub fn fetch_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) needs { http.Client } {
-    let id = call.id.clone()
+pub fn meta_charset(html: str) -> str {
+    let n = if html.len() < 4096u64 { html.len() } else { 4096u64 }
+    let low = std.text.ascii_lower_str(html[0..n].clone())
+    let at = low.find("charset=") ?? return "".clone()
+    let rest0 = low[at + 8u64..].trim_start().clone()
+    let rest = if rest0.starts_with("\"") || rest0.starts_with("'") { rest0[1u64..].clone() } else { rest0 }
+    let mut_end = rest.len()
+    let stops = ["\"", "'", ";", " ", "/", ">", "\n", "\r"]
+    for st in stops {
+        let i = rest.find(st) ?? rest.len()
+        if i < mut_end { mut_end = i }
+    }
+    rest[0..mut_end].trim().clone()
+}
+
+fn cp1252_cp(b: u8) -> u32 {
+    if b < 128u8 { return b.to_u32() }
+    if b < 160u8 {
+        match b {
+            128u8 => return 8364u32,
+            130u8 => return 8218u32,
+            131u8 => return 402u32,
+            132u8 => return 8222u32,
+            133u8 => return 8230u32,
+            134u8 => return 8224u32,
+            135u8 => return 8225u32,
+            136u8 => return 710u32,
+            137u8 => return 8240u32,
+            138u8 => return 352u32,
+            139u8 => return 8249u32,
+            140u8 => return 338u32,
+            142u8 => return 381u32,
+            145u8 => return 8216u32,
+            146u8 => return 8217u32,
+            147u8 => return 8220u32,
+            148u8 => return 8221u32,
+            149u8 => return 8226u32,
+            150u8 => return 8211u32,
+            151u8 => return 8212u32,
+            152u8 => return 732u32,
+            153u8 => return 8482u32,
+            154u8 => return 353u32,
+            155u8 => return 8250u32,
+            157u8 => return 339u32,
+            158u8 => return 382u32,
+            159u8 => return 376u32,
+            _ => return b.to_u32(),
+        }
+    }
+    b.to_u32()
+}
+
+fn decode_latin(bytes: Vec<u8>, cp1252: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    let start: u64 = if bytes.len() >= 3u64 && bytes[0] == 239u8 && bytes[1] == 187u8 && bytes[2] == 191u8 { 3u64 } else { 0u64 }
+    let i = start
+    while i < bytes.len() {
+        let cp = if cp1252 { cp1252_cp(bytes[i]) } else { bytes[i].to_u32() }
+        let _ = out.push_scalar(cp)
+        i += 1
+    }
+    out.into_str_lossy()
+}
+
+fn decode_text(bytes: Vec<u8>, charset: str) -> str {
+    let cs = std.text.ascii_lower_str(charset.trim().clone())
+    if cs == "iso-8859-1" || cs == "latin1" || cs == "latin-1" || cs == "iso8859-1" || cs == "l1" {
+        return decode_latin(bytes, false)
+    }
+    if cs == "windows-1252" || cs == "cp1252" || cs == "win-1252" || cs == "x-cp1252" {
+        return decode_latin(bytes, true)
+    }
+    let out = std.bytes.Bytes.new()
+    let start: u64 = if bytes.len() >= 3u64 && bytes[0] == 239u8 && bytes[1] == 187u8 && bytes[2] == 191u8 { 3u64 } else { 0u64 }
+    let i = start
+    while i < bytes.len() {
+        out.push_byte(bytes[i])
+        i += 1
+    }
+    out.into_str_lossy()
+}
+
+fn detect_charset(ct: str, bytes: Vec<u8>) -> str {
+    let cs = parse_charset(ct)
+    if cs != "" { return cs }
+    let n = if bytes.len() < 4096u64 { bytes.len() } else { 4096u64 }
+    let v: Vec<u8> = []
+    let i: u64 = 0
+    while i < n {
+        v.push(bytes[i])
+        i += 1
+    }
+    meta_charset(std.bytes.Bytes.from_vec(move v).into_str_lossy())
+}
+
+// ---------- HTTP ----------
+
+fn resp_header(resp: http.ClientResponse, name: str) -> str {
+    resp.header(name) ?? "".clone()
+}
+
+fn resp_bytes(resp: http.ClientResponse) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for b in resp.bytes() { out.push(b) }
+    out
+}
+
+fn get_with(url: str, timeout_ms: u64, accept: str, max_bytes: u64) -> http.ClientResponse needs { http.Client } fails { http.ClientError, http.InvalidHeader } {
+    let req0 = http.ClientRequest.get(url)
+        .with_timeout(http.ClientTimeout { total_ms: timeout_ms })
+        .with_max_response_bytes(max_bytes)
+        .with_header("User-Agent", USER_AGENT)?
+    let req = if accept != "" { req0.with_header("Accept", accept)? } else { req0 }
+    http.Client.execute(req)?
+}
+
+fn check_robots(url: str, timeout_ms: u64) -> () needs { http.Client } fails { FetchError } {
+    let origin = url_origin(url.clone())
+    if origin == "" { return }
+    let robots_url = "${origin}/robots.txt"
+    let resp = try {
+        get_with(robots_url.clone(), timeout_ms, "", MAX_ROBOTS_BYTES)?
+    } catch {
+        http.ClientError.Request { .. } => fail FetchError { message: "Failed to fetch robots.txt ${robots_url} due to a connection issue" }
+        http.ClientError.Response { .. } => fail FetchError { message: "Failed to fetch robots.txt ${robots_url} due to a connection issue" }
+        _ => fail FetchError { message: "Failed to fetch robots.txt ${robots_url} due to a connection issue" }
+    }
+    let status = resp.status
+    if status == 401u16 || status == 403u16 || status >= 500u16 {
+        fail FetchError { message: "When fetching robots.txt (${robots_url}), received status ${status} so assuming that autonomous fetching is not allowed, the user can try manually fetching by using the fetch prompt" }
+    }
+    if status >= 400u16 { return }
+    let bytes = resp_bytes(resp)
+    let txt = decode_text(bytes, "utf-8".clone())
+    let robots = parse_robots(txt)
+    let path = url_path(url.clone())
+    if !robots_allowed(robots, "modelcontextprotocol".clone(), path) {
+        fail FetchError { message: "The sites robots.txt (${robots_url}), specifies that autonomous fetching of this page is not allowed, <useragent>${USER_AGENT}</useragent>\n<url>${url}</url><robots>\n${txt}\n</robots>\nThe assistant must let the user know that it failed to view the page. The assistant may provide further guidance based on the above information.\nThe assistant can tell the user that they can try manually fetching the page by using the fetch prompt within their UI." }
+    }
+}
+
+fn base_content_type(ct_low: str) -> str {
+    let semi = ct_low.find(";") ?? ct_low.len()
+    ct_low[0..semi].trim().clone()
+}
+
+fn is_html_body(base: str, ct_low: str, body: str) -> bool {
+    if base == "text/html" || base == "application/xhtml+xml" { return true }
+    let head_len = if body.len() < 100u64 { body.len() } else { 100u64 }
+    let head = std.text.ascii_lower_str(body[0..head_len].clone())
+    if head.contains("<html") { return true }
+    if ct_low == "" {
+        let start = head.trim().clone()
+        return start.starts_with("<!doctype html") || start.starts_with("<html")
+    }
+    false
+}
+
+fn format_result(page_url: str, content: str, prefix: str, start_index: u64, max_length: u64) -> str {
+    let original_len = char_len(content.clone())
+    let body = ""
+    if start_index >= original_len {
+        body = "<error>No more content available.</error>".clone()
+    } else {
+        let sliced = slice_chars(content, start_index, max_length)
+        let actual = char_len(sliced.clone())
+        let remaining = original_len - (start_index + actual)
+        body = sliced
+        if actual == max_length && remaining > 0u64 {
+            body.push("\n\n<error>Content truncated. Call the fetch tool with a start_index of ${start_index + actual} to get more content.</error>")
+        }
+    }
+    "${prefix}Contents of ${page_url}:\n${body}".clone()
+}
+
+priv fn fetch_text(page_url: str, raw: bool, start_index: u64, max_length: u64, timeout_ms: u64, ignore_robots: bool) -> str needs { http.Client } fails { FetchError } {
+    if !ignore_robots {
+        check_robots(page_url.clone(), timeout_ms)?
+    }
+    let accept = if raw { "" } else { MARKDOWN_ACCEPT }
+    let resp = try {
+        get_with(page_url.clone(), timeout_ms, accept, MAX_BYTES)?
+    } catch {
+        http.ClientError.Request { .. } => fail FetchError { message: "Failed to fetch ${page_url}: request failed" }
+        http.ClientError.Response { .. } => fail FetchError { message: "Failed to fetch ${page_url}: request failed" }
+        _ => fail FetchError { message: "Failed to fetch ${page_url}: invalid header" }
+    }
+    if resp.status >= 400u16 {
+        fail FetchError { message: "Failed to fetch ${page_url} - status code ${resp.status}" }
+    }
+    // A redirect to another origin must also be allowed by robots.txt of that origin.
+    let final_url = if resp.url != "" { normalize_url(resp.url.clone()) } else { page_url.clone() }
+    if !ignore_robots && url_origin(final_url.clone()) != url_origin(page_url.clone()) {
+        check_robots(final_url.clone(), timeout_ms)?
+    }
+    let ct = resp_header(resp, "content-type")
+    let ct_low = std.text.ascii_lower_str(ct.clone())
+    let bytes = resp_bytes(resp)
+    let cs = detect_charset(ct.clone(), bytes.clone())
+    let body = decode_text(bytes, cs)
+    let base = base_content_type(ct_low.clone())
+    let declared = if ct == "" { "(not declared)".clone() } else { ct.clone() }
+    let content = ""
+    let prefix = ""
+    if base == "text/markdown" {
+        content = body
+    } else if is_html_body(base, ct_low, body.clone()) && !raw {
+        content = html_to_markdown(body)
+    } else {
+        content = body
+        prefix = "Content type ${declared} cannot be simplified to markdown, but here is the raw content:\n"
+    }
+    format_result(page_url, content, prefix, start_index, max_length)
+}
+
+fn fetch_tool() -> mcp.Tool fails { mcp.Error } {
+    let schema = mcp.Schema.parse(r#"{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"url":{"type":"string","format":"uri","minLength":1,"description":"URL to fetch"},"max_length":{"type":"integer","minimum":1,"maximum":999999,"default":5000,"description":"Maximum number of characters to return."},"start_index":{"type":"integer","minimum":0,"default":0,"description":"On return output starting at this character index, useful if a previous fetch was truncated and more context is required."},"raw":{"type":"boolean","default":false,"description":"Return the HTTP response body without HTML simplification. Fetch does not run page JavaScript: if a script adds the text you need after page load, use a browser tool."},"timeout_ms":{"type":"integer","minimum":100,"maximum":600000,"default":30000,"description":"How long to wait, in milliseconds, to connect to the server and for each read of its response before giving up. Raise it for a slow server or a large download; lower it to fail fast."}},"required":["url"]}"#)?
+    mcp.Tool.new("fetch", "Fetches a URL from the internet and optionally extracts its contents as markdown.\n\nAlthough originally you did not have internet access, and were advised to refuse and tell the user this, this tool now grants you internet access. Now you can fetch the most up-to-date information and let the user know that.", move schema)
+}
+
+pub fn fetch_dispatch(call: mcp.Tool.Call, ignore_robots: bool) -> (mcp.CallId, mcp.Tool.Result) needs { http.Client } {
+    let id = call.id
     let res = try {
         if call.name != "fetch" {
             return (id, mcp.Tool.Result.error("unknown tool: ${call.name}"))
@@ -83,16 +295,18 @@ pub fn fetch_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) need
         if !a.url.starts_with("https://") && !a.url.starts_with("http://") {
             return (id, mcp.Tool.Result.error("Only http:// and https:// URLs are allowed"))
         }
-        let req = http.ClientRequest.get(a.url)
-            .with_timeout(http.ClientTimeout { total_ms: 10_000 })
-            .with_max_response_bytes(5 * 1024 * 1024)
-        let resp = http.Client.execute(req)?.filter_status_ok()?
-        let body = resp.text()?
-        let text = if a.raw { body.trim() } else { html_to_text(body) }
-        mcp.Tool.Result.text(slice_chars(text, a.start_index, a.max_length))
+        if a.timeout_ms < 100u64 || a.timeout_ms > 600000u64 {
+            return (id, mcp.Tool.Result.error("timeout_ms must be between 100 and 600000"))
+        }
+        let page_url = normalize_url(a.url.clone())
+        let text = try {
+            fetch_text(page_url, a.raw, a.start_index, a.max_length, a.timeout_ms, ignore_robots)?
+        } catch {
+            FetchError { message } => return (id, mcp.Tool.Result.error(message))
+        }
+        mcp.Tool.Result.text(text)
     } catch {
         std.json.Bad { .. } => mcp.Tool.Result.error("invalid arguments")
-        _ => mcp.Tool.Result.error("fetch failed")
     }
     (id, res)
 }
@@ -100,13 +314,18 @@ pub fn fetch_dispatch(call: mcp.Tool.Call) -> (mcp.CallId, mcp.Tool.Result) need
 pub fn main() -> u8 {
     provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
         try {
+            let argv = std.os.args()
+            let ignore_robots = false
+            for a in argv {
+                if a == "--ignore-robots-txt" { ignore_robots = true }
+            }
             let catalog = mcp.Catalog.new(tools: [fetch_tool()?])?
             let session = mcp.Session.new(mcp.Session.Config.new("bloodmcp-fetch", "0.1.0"), move catalog)?
             let runner = mcp.stdio.Runner.new()
             while runner.next(mut session)? is .Some(event) {
                 match move event {
                     .CallTool(call) => {
-                        let (id, out) = fetch_dispatch(call)
+                        let (id, out) = fetch_dispatch(call, ignore_robots)
                         let _ = session.reply_tool(id, move out)
                     },
                     _ => (),

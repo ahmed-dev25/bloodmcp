@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Behavioural parity: bloodmcp-fetch (beta) vs official mcp-server-fetch (uvx).
+"""Differential parity: bloodmcp-fetch vs official mcp-server-fetch (uvx).
 
-The two servers intentionally differ in HTML extraction (official uses readability.js +
-markdownify; ours is a small HTML-to-text converter), so this suite compares observable
-behaviour: success/error classification, key content presence, max_length / start_index
-handling, raw mode, and SSRF refusal of private addresses.
+Most cases compare the complete tool output byte-for-byte against the official server:
+Markdown extraction (headings, inline code, lists, links, title), truncation notices,
+start_index slicing, raw mode, non-HTML content types, and robots.txt refusal.
+The official server's errors are wrapped by the Python MCP SDK ("Error executing tool fetch: "),
+so error cases are compared on isError plus key content instead of the wrapper prefix.
 
 Usage: python3 tests/parity_fetch.py --binary /data/bloodmcp/dist/bloodmcp
 """
@@ -48,40 +49,60 @@ def main():
     pb, cb = start(["uvx", "mcp-server-fetch"])
     results = []
 
-    def case(name, args, check):
+    def case(name, args, mode):
         ra = fetch(ca, args)
         rb = fetch(cb, args)
-        ok, why = check(ra, rb)
-        results.append({"case": name, "args": args, "match": ok, "why": why, "blood": ra, "official": rb})
-        print(("MATCH    " if ok else "MISMATCH ") + f"{name} {json.dumps(args)}" + ("" if ok else f"  [{why}]"))
+        if mode == "exact":
+            ok = ra == rb and not ra["isError"]
+            why = "byte-for-byte identical output"
+        elif mode == "error":
+            ok = ra["isError"] and rb["isError"]
+            why = "both return an error"
+        elif mode == "robots":
+            ok = (ra["isError"] and rb["isError"]
+                  and "robots.txt" in ra["text"] and "specifies that autonomous fetching of this page is not allowed" in ra["text"]
+                  and "<robots>" in ra["text"] and "robots.txt" in rb["text"])
+            why = "both refuse via robots.txt with the robots block"
+        else:
+            ok = False
+            why = "unknown mode"
+        results.append({"case": name, "args": args, "mode": mode, "match": ok, "why": why, "blood": ra, "official": rb})
+        print(("MATCH    " if ok else "MISMATCH ") + f"{name} ({mode})" + ("" if ok else f"  [{why}]"))
         if not ok:
-            print("   blood:    " + json.dumps(ra)[:240])
-            print("   official: " + json.dumps(rb)[:240])
+            print("   blood:    " + json.dumps(ra)[:300])
+            print("   official: " + json.dumps(rb)[:300])
 
-    case("fetch example.com", {"url": "https://example.com"},
-         lambda a, b: (not a["isError"] and not b["isError"] and "Example Domain" in a["text"] and "Example Domain" in b["text"],
-                       "both succeed and contain the page title"))
-    case("max_length truncates", {"url": "https://example.com", "max_length": 50},
-         lambda a, b: (not a["isError"] and not b["isError"] and len(a["text"]) <= 50 and "Example Domain" in b["text"] and "truncated" in b["text"],
-                       "blood output <= 50 chars; official reports truncation"))
-    case("start_index slices", {"url": "https://example.com", "start_index": 10, "max_length": 30},
-         lambda a, b: (not a["isError"] and not b["isError"] and len(a["text"]) <= 30 and a["text"] != "" and "Example Domain" not in a["text"],
-                       "blood slices from offset 10 and stays <= 30 chars"))
-    case("raw returns HTML", {"url": "https://example.com", "raw": True, "max_length": 200},
-         lambda a, b: (not a["isError"] and not b["isError"] and "<html" in a["text"].lower() and "<html" in b["text"].lower(),
-                       "both return raw HTML"))
-    case("non-http scheme refused", {"url": "ftp://example.com"},
-         lambda a, b: (a["isError"] and b["isError"], "both reject non-http(s) URLs"))
-    case("404 is an error", {"url": "https://example.com/nope-404-xyz"},
-         lambda a, b: (a["isError"] and b["isError"], "both report HTTP errors as tool errors"))
-    case("private address refused", {"url": "http://127.0.0.1:9/"},
-         lambda a, b: (a["isError"] and b["isError"], "both refuse private/loopback addresses"))
+    case("example.com markdown", {"url": "https://example.com"}, "exact")
+    case("max_length truncation notice", {"url": "https://example.com", "max_length": 60}, "exact")
+    case("start_index slice", {"url": "https://example.com", "start_index": 150, "max_length": 21}, "exact")
+    case("start_index past end", {"url": "https://example.com", "start_index": 500, "max_length": 60}, "exact")
+    case("raw response", {"url": "https://example.com", "raw": True, "max_length": 120}, "exact")
+    case("article extraction", {"url": "https://www.iana.org/help/example-domains", "max_length": 1800}, "exact")
+    case("article slice", {"url": "https://www.iana.org/help/example-domains", "start_index": 100, "max_length": 120}, "exact")
+    case("plain text prefix", {"url": "https://www.iana.org/robots.txt", "max_length": 300}, "exact")
+    case("json prefix", {"url": "https://jsonplaceholder.typicode.com/todos/1"}, "exact")
+    case("404 is an error", {"url": "https://example.com/nope-404-xyz"}, "error")
+    case("private address refused", {"url": "http://127.0.0.1:9/"}, "error")
+    case("robots disallowed", {"url": "https://www.google.com/search?q=test"}, "robots")
 
     for p in (pa, pb):
         p.stdin.close()
         p.wait(timeout=10)
+
+    # --ignore-robots-txt skips the robots.txt check
+    pi, ci = start([fetch_binary(a.binary), "--ignore-robots-txt"])
+    ri = fetch(ci, {"url": "https://www.google.com/search?q=test", "max_length": 80})
+    pi.stdin.close()
+    pi.wait(timeout=10)
+    ok = not ri["isError"] and ri["text"].startswith("Contents of https://www.google.com/search?q=test:")
+    results.append({"case": "--ignore-robots-txt allows a disallowed URL", "args": {"url": "https://www.google.com/search?q=test", "max_length": 80},
+                    "mode": "flag", "match": ok, "why": "flag disables the robots.txt check", "blood": ri, "official": None})
+    print(("MATCH    " if ok else "MISMATCH ") + "--ignore-robots-txt allows a disallowed URL (flag)")
+    if not ok:
+        print("   blood:    " + json.dumps(ri)[:300])
+
     passed = sum(1 for r in results if r["match"])
-    print(f"\n{passed}/{len(results)} fetch behaviour cases matched")
+    print(f"\n{passed}/{len(results)} fetch parity cases matched")
     os.makedirs(os.path.dirname(a.write_results), exist_ok=True)
     with open(a.write_results, "w") as f:
         json.dump(results, f, indent=2)

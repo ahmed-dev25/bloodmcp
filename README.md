@@ -2,7 +2,7 @@
 
 **The six official MCP reference servers, in one tiny native binary.**
 
-`filesystem` · `memory` · `sequential-thinking` · `time` · `git` · `fetch` (beta) — plus
+`filesystem` · `memory` · `sequential-thinking` · `time` · `git` · `fetch` — plus
 tool-definition pinning (`pin`), a lazy supervisor proxy (`supervise`), and config migration
 (`migrate` / `doctor` / `restore`). Written in [Blood](https://blood-lang.org) on the
 first-party `pkg/mcp` library, MIT licensed, no Node or Python at runtime.
@@ -68,7 +68,7 @@ More config examples: [config/examples.md](config/examples.md).
 | `sequential-thinking` | `@modelcontextprotocol/server-sequential-thinking` (npm) | 1 | 3/3 |
 | `time` | `mcp-server-time` (PyPI) | 3 | 9/9 (incl. DST edges) |
 | `git` | `mcp-server-git` (PyPI) | 15 | 14/14 (incl. mutations) |
-| `fetch` (separate binary, **beta**) | `mcp-server-fetch` (PyPI) | 1 | 7/7 behaviour cases |
+| `fetch` (separate binary) | `mcp-server-fetch` (PyPI) | 1 | 13/13 (9 byte-for-byte) |
 | `pin` | — | CLI | 5 unit tests + live tamper demo |
 | `supervise` | — | proxy | 12 unit tests + 44-check e2e demo |
 | `migrate` / `restore` / `doctor` | — | CLI | 9 unit tests + 34-check e2e demo |
@@ -88,27 +88,27 @@ counterparts (Node 24 for npm servers, Python via uvx for PyPI servers):
 
 | Server | bloodmcp start / peak RSS | Official start / peak RSS | Rust start / peak RSS |
 |---|---|---|---:|
-| filesystem | 1.2 ms / 3.3 MiB | 482.2 ms / 101.3 MiB (Node) | 37.2 ms / 53.0 MiB |
-| memory | 1.2 ms / 3.3 MiB | 463.9 ms / 101.0 MiB (Node) | — |
-| sequential-thinking | 1.2 ms / 3.2 MiB | 432.9 ms / 101.2 MiB (Node) | — |
-| time | 0.7 ms / 3.3 MiB | 457.7 ms / 38.4 MiB (Python) | — |
-| git | 1.1 ms / 3.3 MiB | 485.8 ms / 38.4 MiB (Python) | — |
-| fetch (beta) | 1.0 ms / 4.8 MiB | 518.2 ms / 44.4 MiB (Python) | — |
+| filesystem | 0.9 ms / 3.3 MiB | 379.7 ms / 101.2 MiB (Node) | 26.6 ms / 53.0 MiB |
+| memory | 0.5 ms / 3.3 MiB | 347.2 ms / 101.1 MiB (Node) | — |
+| sequential-thinking | 0.4 ms / 3.2 MiB | 565.4 ms / 101.2 MiB (Node) | — |
+| time | 0.6 ms / 3.4 MiB | 404.9 ms / 39.2 MiB (Python) | — |
+| git | 0.6 ms / 3.4 MiB | 418.2 ms / 39.4 MiB (Python) | — |
+| fetch | 0.7 ms / 4.8 MiB | 467.5 ms / 45.6 MiB (Python) | — |
 
-Six servers × 1 / 3 / 5 sessions (sum of median peak RSS): **21.2 / 63.6 / 106.0 MiB** for
-bloodmcp vs **424.7 / 1274.1 / 2123.5 MiB** for the official servers. Spawning all six servers
-of one stack concurrently measured **19.7 MiB** vs **425.1 MiB**.
+Six servers × 1 / 3 / 5 sessions (sum of median peak RSS): **21.4 / 64.2 / 107.0 MiB** for
+bloodmcp vs **427.7 / 1283.1 / 2138.5 MiB** for the official servers. Spawning all six servers
+of one stack concurrently measured **19.7 MiB** vs **427.2 MiB**.
 
 Throughput and p95 latency (sequential calls, then pipelined calls written before reading):
 
 | Server | bloodmcp seq calls/s (p95) | Official seq calls/s (p95) | bloodmcp pipelined calls/s | Official pipelined calls/s |
 |---|---:|---:|---:|---:|
-| filesystem | 44,397 (0.03 ms) | 1,399 (1.91 ms) | 215,635 | 6,921 |
-| memory | 9,661 (0.29 ms) | 1,679 (1.48 ms) | 303,754 | 9,341 |
-| sequential-thinking | 62,471 (0.04 ms) | 2,509 (0.90 ms) | 236,136 | 17,236 |
-| time | 18,705 (0.06 ms) | 614 (2.55 ms) | 148,016 | 614 |
-| git | 805 (1.98 ms) | 336 (4.77 ms) | 971 | 365 |
-| fetch (beta) | 63 (19.8 ms) | 1.8 (588 ms) | 63 | 5.4 |
+| filesystem | 54,103 (0.02 ms) | 3,306 (0.42 ms) | 224,569 | 13,895 |
+| memory | 60,956 (0.02 ms) | 4,235 (0.40 ms) | 294,455 | 14,455 |
+| sequential-thinking | 87,095 (0.01 ms) | 6,142 (0.27 ms) | 249,869 | 22,258 |
+| time | 91,326 (0.01 ms) | 1,008 (1.51 ms) | 273,952 | 1,058 |
+| git | 1,214 (1.18 ms) | 502 (3.15 ms) | 1,371 | 392 |
+| fetch | 35 (33.4 ms) | 2.1 (506 ms) | 36 | 6.0 |
 
 Raw data: [bench/results/benchmark_all.json](bench/results/benchmark_all.json),
 [benchmark_throughput.json](bench/results/benchmark_throughput.json),
@@ -117,9 +117,9 @@ Raw data: [bench/results/benchmark_all.json](bench/results/benchmark_all.json),
 
 ## Tests and conformance
 
-- Unit tests: **64 core + 4 fetch + 6 fixture** (`blood test` in the root, `fetch/`, `fixture/`).
+- Unit tests: **64 core + 16 fetch + 6 fixture** (`blood test` in the root, `fetch/`, `fixture/`).
 - Differential parity vs official servers: filesystem 19/19 · memory 11/11 ·
-  sequential-thinking 3/3 · time 9/9 · git 14/14 · fetch 7/7 behaviour cases.
+  sequential-thinking 3/3 · time 9/9 · git 14/14 · fetch 13/13 (9 byte-for-byte).
 - E2E demos: supervisor 44 checks, migrate/restore/doctor 34 checks.
 - Official MCP conformance kit (`@modelcontextprotocol/conformance@0.1.16`): **30/30**
   non-transport server scenarios pass (38 checks, 0 failed) against the test-only fixture
@@ -145,9 +145,12 @@ python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
 
 - Blood is **pre-alpha**: breaking changes before 1.0, ownership checker gaps, unaudited
   crypto/TLS. This project is for development and benchmarking, not production yet.
-- `fetch` is **beta**: simple HTML-to-text (not readability.js), unaudited TLS, and it does
-  not implement robots.txt handling. It refuses private/loopback addresses like the official
-  server does.
+- `fetch` implements the official server's behaviour: Readability-style main-content selection,
+  HTML-to-Markdown (headings, links, lists, code blocks, tables, blockquotes, title), robots.txt
+  enforcement by default (`--ignore-robots-txt` to disable), content-type and charset handling,
+  raw mode, and the official output/truncation format (13/13 parity cases, 9 byte-for-byte).
+  Its extraction heuristics are simpler than Readability.js on complex layouts, it does not run
+  JavaScript, and HTTPS uses Blood's unaudited TLS. It refuses private/loopback addresses.
 - Parity suites cover representative cases, not every argument/edge case. Known deviations:
   `time` defaults to UTC unless `TZ` is set (does not read `/etc/localtime`); `git` exotic
   states (worktrees, submodules) are not specifically tested; `fetch` extraction differs from

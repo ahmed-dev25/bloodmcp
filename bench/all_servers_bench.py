@@ -7,7 +7,7 @@ Compares each bloodmcp server against its official counterpart on the same machi
   sequential-thinking bloodmcp sequential-thinking vs @modelcontextprotocol/server-sequential-thinking (Node)
   time                bloodmcp time                vs mcp-server-time (Python/uvx)
   git                 bloodmcp git                 vs mcp-server-git (Python/uvx)
-  fetch               bloodmcp-fetch (beta)        vs mcp-server-fetch (Python/uvx)
+  fetch               bloodmcp-fetch               vs mcp-server-fetch (Python/uvx)
 
 Usage:
   python3 bench/all_servers_bench.py --binary /data/bloodmcp/dist/bloodmcp --rounds 10
@@ -220,7 +220,6 @@ def main():
             "official_package": "mcp-server-fetch (PyPI)",
             "workload": fetch_workload,
             "tools": 1,
-            "beta": True,
         },
     ]
 
@@ -231,7 +230,7 @@ def main():
                 continue
             print(f"== {s['server']} ==", flush=True)
             blood = measure(s["blood_cmd"](), None, s["workload"], a.rounds)
-            blood["label"] = "bloodmcp" + ("-fetch (beta)" if s.get("beta") else "")
+            blood["label"] = "bloodmcp" + ("-fetch" if s["server"] == "fetch" else "")
             blood["tools_called"] = s["tools"]
             official = measure(s["official_cmd"](), s.get("official_env", lambda: None)(), s["workload"], a.rounds)
             official["label"] = s["official_label"]

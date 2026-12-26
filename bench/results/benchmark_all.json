@@ -8,25 +8,25 @@
     {
       "server": "filesystem",
       "bloodmcp": {
-        "cold_start_ms": 1.2,
-        "cold_start_min_ms": 0.6,
+        "cold_start_ms": 0.9,
+        "cold_start_min_ms": 0.5,
         "peak_rss_mib": 3.3,
         "errors": 0,
         "label": "bloodmcp",
         "tools_called": 5
       },
       "official": {
-        "cold_start_ms": 482.2,
-        "cold_start_min_ms": 430.1,
-        "peak_rss_mib": 101.3,
+        "cold_start_ms": 379.7,
+        "cold_start_min_ms": 359.1,
+        "peak_rss_mib": 101.2,
         "errors": 0,
         "label": "official-node",
         "package": "@modelcontextprotocol/server-filesystem@2.6.0",
         "tools_called": 5
       },
       "rust": {
-        "cold_start_ms": 37.2,
-        "cold_start_min_ms": 33.9,
+        "cold_start_ms": 26.6,
+        "cold_start_min_ms": 24.7,
         "peak_rss_mib": 53.0,
         "errors": 0,
         "label": "rust-mcp-filesystem",
@@ -37,17 +37,17 @@
     {
       "server": "memory",
       "bloodmcp": {
-        "cold_start_ms": 1.2,
-        "cold_start_min_ms": 0.7,
+        "cold_start_ms": 0.5,
+        "cold_start_min_ms": 0.4,
         "peak_rss_mib": 3.3,
         "errors": 0,
         "label": "bloodmcp",
         "tools_called": 6
       },
       "official": {
-        "cold_start_ms": 463.9,
-        "cold_start_min_ms": 444.0,
-        "peak_rss_mib": 101.0,
+        "cold_start_ms": 347.2,
+        "cold_start_min_ms": 320.0,
+        "peak_rss_mib": 101.1,
         "errors": 0,
         "label": "official-node",
         "package": "@modelcontextprotocol/server-memory@2.2.4",
@@ -57,16 +57,16 @@
     {
       "server": "sequential-thinking",
       "bloodmcp": {
-        "cold_start_ms": 1.2,
-        "cold_start_min_ms": 0.5,
+        "cold_start_ms": 0.4,
+        "cold_start_min_ms": 0.4,
         "peak_rss_mib": 3.2,
         "errors": 0,
         "label": "bloodmcp",
         "tools_called": 3
       },
       "official": {
-        "cold_start_ms": 432.9,
-        "cold_start_min_ms": 408.1,
+        "cold_start_ms": 565.4,
+        "cold_start_min_ms": 354.5,
         "peak_rss_mib": 101.2,
         "errors": 0,
         "label": "official-node",
@@ -77,17 +77,17 @@
     {
       "server": "time",
       "bloodmcp": {
-        "cold_start_ms": 0.7,
-        "cold_start_min_ms": 0.6,
-        "peak_rss_mib": 3.3,
+        "cold_start_ms": 0.6,
+        "cold_start_min_ms": 0.5,
+        "peak_rss_mib": 3.4,
         "errors": 0,
         "label": "bloodmcp",
         "tools_called": 3
       },
       "official": {
-        "cold_start_ms": 457.7,
-        "cold_start_min_ms": 442.6,
-        "peak_rss_mib": 38.4,
+        "cold_start_ms": 404.9,
+        "cold_start_min_ms": 381.5,
+        "peak_rss_mib": 39.2,
         "errors": 0,
         "label": "official-python",
         "package": "mcp-server-time (PyPI)",
@@ -97,17 +97,17 @@
     {
       "server": "git",
       "bloodmcp": {
-        "cold_start_ms": 1.1,
-        "cold_start_min_ms": 0.6,
-        "peak_rss_mib": 3.3,
+        "cold_start_ms": 0.6,
+        "cold_start_min_ms": 0.5,
+        "peak_rss_mib": 3.4,
         "errors": 0,
         "label": "bloodmcp",
         "tools_called": 5
       },
       "official": {
-        "cold_start_ms": 485.8,
-        "cold_start_min_ms": 454.6,
-        "peak_rss_mib": 38.4,
+        "cold_start_ms": 418.2,
+        "cold_start_min_ms": 409.6,
+        "peak_rss_mib": 39.4,
         "errors": 0,
         "label": "official-python",
         "package": "mcp-server-git (PyPI)",
@@ -117,17 +117,17 @@
     {
       "server": "fetch",
       "bloodmcp": {
-        "cold_start_ms": 1.0,
-        "cold_start_min_ms": 0.8,
+        "cold_start_ms": 0.7,
+        "cold_start_min_ms": 0.6,
         "peak_rss_mib": 4.8,
         "errors": 0,
-        "label": "bloodmcp-fetch (beta)",
+        "label": "bloodmcp-fetch",
         "tools_called": 1
       },
       "official": {
-        "cold_start_ms": 518.2,
-        "cold_start_min_ms": 488.2,
-        "peak_rss_mib": 44.4,
+        "cold_start_ms": 467.5,
+        "cold_start_min_ms": 448.8,
+        "peak_rss_mib": 45.6,
         "errors": 0,
         "label": "official-python",
         "package": "mcp-server-fetch (PyPI)",
@@ -138,14 +138,14 @@
   "session_table": {
     "note": "sum of median peak RSS across the measured servers, extrapolated to 1/3/5 concurrent sessions (each session runs its own server processes)",
     "bloodmcp_mib": {
-      "1": 21.2,
-      "3": 63.6,
-      "5": 106.0
+      "1": 21.4,
+      "3": 64.2,
+      "5": 107.0
     },
     "official_mib": {
-      "1": 424.7,
-      "3": 1274.1,
-      "5": 2123.5
+      "1": 427.7,
+      "3": 1283.1,
+      "5": 2138.5
     }
   }
 }

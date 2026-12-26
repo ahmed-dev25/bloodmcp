@@ -25,8 +25,8 @@ Nobody has shipped the **whole drop-in suite in one binary**, and nobody has don
 2. **Decision gate — filesystem only (1–2 days)**: all 14 official tool names, path sandbox,
    official conformance kit green, differential parity tests vs Node original and Rust
    competitor, real startup ms / peak RSS. Continue only if the win is clear.
-3. **Complete the suite**: `memory`, `sequential-thinking`, `time`, `git`, `fetch` (beta,
-   unaudited TLS). One binary, one config line to switch.
+3. **Complete the suite**: `memory`, `sequential-thinking`, `time`, `git`, `fetch`
+   (unaudited TLS). One binary, one config line to switch.
 4. **Adoption UX**: static Linux/macOS binaries, `npx` shim, `migrate`/`doctor`/`restore`,
    install script, Homebrew tap, MCP Registry `server.json`, example configs.
 5. **Open-source launch**: reproducible `bench/` with raw data + losses, GitHub Actions CI

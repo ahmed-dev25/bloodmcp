@@ -79,7 +79,7 @@ def main():
         b, o = s["bloodmcp"], s["official"]
         name = s["server"]
         if name == "fetch":
-            name = "fetch (beta)"
+            name = "fetch"
         text(cols[0] + 22, y + row_h / 2 + 12, name, size=20, weight="bold", ha="left")
         text(cols[0] + 22, y + row_h / 2 - 18, f"{o['cold_start_ms'] / b['cold_start_ms']:.0f}× faster  ·  {o['peak_rss_mib'] / b['peak_rss_mib']:.0f}× less RAM",
              size=12.5, color=MUTED, ha="left")
@@ -109,7 +109,6 @@ def main():
 
     text(64, 26, "github.com/ahmed-dev25/bloodmcp  ·  MIT  ·  built with Blood 0.0.23  ·  raw data: bench/results/benchmark_all.json",
          size=11, color=MUTED, ha="left")
-    text(1536, 26, "fetch is beta", size=10, color=MUTED, ha="right")
 
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     fig.savefig(a.out, facecolor=BG)
