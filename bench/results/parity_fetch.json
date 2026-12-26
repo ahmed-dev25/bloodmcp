@@ -1,0 +1,119 @@
+[
+  {
+    "case": "fetch example.com",
+    "args": {
+      "url": "https://example.com"
+    },
+    "match": true,
+    "why": "both succeed and contain the page title",
+    "blood": {
+      "isError": false,
+      "text": "Example Domain This domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+    },
+    "official": {
+      "isError": false,
+      "text": "Contents of https://example.com/:\n# Example Domain\n\nThis domain is for use in documentation examples without needing permission. This is not a service; avoid relying on it for testing and monitoring purposes."
+    }
+  },
+  {
+    "case": "max_length truncates",
+    "args": {
+      "url": "https://example.com",
+      "max_length": 50
+    },
+    "match": true,
+    "why": "blood output <= 50 chars; official reports truncation",
+    "blood": {
+      "isError": false,
+      "text": "Example Domain This domain is for use in documenta"
+    },
+    "official": {
+      "isError": false,
+      "text": "Contents of https://example.com/:\n# Example Domain\n\nThis domain is for use in docume\n\n<error>Content truncated. Call the fetch tool with a start_index of 50 to get more content.</error>"
+    }
+  },
+  {
+    "case": "start_index slices",
+    "args": {
+      "url": "https://example.com",
+      "start_index": 10,
+      "max_length": 30
+    },
+    "match": true,
+    "why": "blood slices from offset 10 and stays <= 30 chars",
+    "blood": {
+      "isError": false,
+      "text": "main This domain is for use in"
+    },
+    "official": {
+      "isError": false,
+      "text": "Contents of https://example.com/:\nDomain\n\nThis domain is for use\n\n<error>Content truncated. Call the fetch tool with a start_index of 40 to get more content.</error>"
+    }
+  },
+  {
+    "case": "raw returns HTML",
+    "args": {
+      "url": "https://example.com",
+      "raw": true,
+      "max_length": 200
+    },
+    "match": true,
+    "why": "both return raw HTML",
+    "blood": {
+      "isError": false,
+      "text": "<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Example Domain</title><style>html{color-scheme"
+    },
+    "official": {
+      "isError": false,
+      "text": "Content type text/html; charset=utf-8 cannot be simplified to markdown, but here is the raw content:\nContents of https://example.com/:\n<!doctype html><html lang=en><head><meta charset=utf-8><link rel=icon href=data:,><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>Example Domain</title><style>html{color-scheme\n\n<error>Content truncated. Call the fetch tool with a start_index of 200 to get more content.</error>"
+    }
+  },
+  {
+    "case": "non-http scheme refused",
+    "args": {
+      "url": "ftp://example.com"
+    },
+    "match": true,
+    "why": "both reject non-http(s) URLs",
+    "blood": {
+      "isError": true,
+      "text": "Only http:// and https:// URLs are allowed"
+    },
+    "official": {
+      "isError": true,
+      "text": "Error executing tool fetch: Failed to fetch robots.txt ftp://example.com/robots.txt due to a connection issue"
+    }
+  },
+  {
+    "case": "404 is an error",
+    "args": {
+      "url": "https://example.com/nope-404-xyz"
+    },
+    "match": true,
+    "why": "both report HTTP errors as tool errors",
+    "blood": {
+      "isError": true,
+      "text": "fetch failed"
+    },
+    "official": {
+      "isError": true,
+      "text": "Error executing tool fetch: Failed to fetch https://example.com/nope-404-xyz - status code 404"
+    }
+  },
+  {
+    "case": "private address refused",
+    "args": {
+      "url": "http://127.0.0.1:9/"
+    },
+    "match": true,
+    "why": "both refuse private/loopback addresses",
+    "blood": {
+      "isError": true,
+      "text": "fetch failed"
+    },
+    "official": {
+      "isError": true,
+      "text": "Error executing tool fetch: Refused to fetch http://127.0.0.1:9/robots.txt: 127.0.0.1 resolves to 127.0.0.1, which is not a public address. Start the server with --allow-private-ips to allow private, loopback and link-local addresses."
+    }
+  }
+]

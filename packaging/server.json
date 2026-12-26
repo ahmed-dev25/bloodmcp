@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "name": "io.github.bloodmcp/bloodmcp",
+  "description": "The six official MCP reference servers (filesystem, memory, sequential-thinking, time, git, fetch) in one tiny native binary, plus tool-definition pinning and a lazy supervisor.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/bloodmcp/bloodmcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "blood-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "filesystem",
+          "valueHint": "server",
+          "description": "Server to run: filesystem | memory | sequential-thinking | time | git | fetch"
+        }
+      ]
+    }
+  ]
+}

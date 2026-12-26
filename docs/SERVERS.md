@@ -12,33 +12,51 @@ supervisor proxy for third-party MCP servers).
 | `sequential-thinking` | `@modelcontextprotocol/server-sequential-thinking` (npm) | 1 | done | 3/3 |
 | `time` | `mcp-server-time` (PyPI) | 3 | done | 9/9 (incl. DST edges) |
 | `git` | `mcp-server-git` (PyPI) | 15 | done | 14/14 (incl. mutations) |
-| `fetch` (separate binary) | `mcp-server-fetch` (PyPI) | 1 | **beta** | smoke + 4 unit tests |
+| `fetch` (separate binary) | `mcp-server-fetch` (PyPI) | 1 | **beta** | 7/7 behaviour cases + 4 unit tests |
 | `pin` | — | CLI | done | 5 unit tests + live tamper demo |
 | `supervise` | — | proxy | done | 12 unit tests + 44-check e2e demo |
+| `migrate` / `restore` / `doctor` | — | CLI | done | 9 unit tests + 34-check e2e demo |
 | `bloodmcp-fixture` (test-only binary) | — | fixture | done | 6 unit tests + **30/30** conformance kit scenarios |
 
 Run everything with `python3 tests/run_all.py --binary dist/bloodmcp [--bench]`.
 Conformance: `python3 tests/run_conformance.py --binary dist/bloodmcp-fixture`.
 All-servers benchmark: `python3 bench/all_servers_bench.py --binary dist/bloodmcp --rounds 10`.
+Throughput benchmark: `python3 bench/throughput_bench.py --binary dist/bloodmcp --rounds 3`.
 
 ## Benchmark (4 vCPU / 8 GiB Linux, median of 10 runs, 0 tool errors)
 
 | Server | bloodmcp start / peak RSS | Official start / peak RSS | Rust start / peak RSS |
 |---|---|---|---:|
-| filesystem | 0.6 ms / 3.2 MiB | 373.6 ms / 100.2 MiB (Node) | 27.6 ms / 52.8 MiB |
-| memory | 0.7 ms / 3.2 MiB | 345.9 ms / 100.9 MiB (Node) | — |
-| sequential-thinking | 0.5 ms / 3.0 MiB | 393.3 ms / 100.6 MiB (Node) | — |
-| time | 0.8 ms / 3.3 MiB | 431.2 ms / 39.5 MiB (Python) | — |
-| git | 1.0 ms / 3.3 MiB | 464.9 ms / 39.6 MiB (Python) | — |
-| fetch (beta) | 1.1 ms / 4.7 MiB | 470.9 ms / 45.7 MiB (Python) | — |
+| filesystem | 1.2 ms / 3.3 MiB | 482.2 ms / 101.3 MiB (Node) | 37.2 ms / 53.0 MiB |
+| memory | 1.2 ms / 3.3 MiB | 463.9 ms / 101.0 MiB (Node) | — |
+| sequential-thinking | 1.2 ms / 3.2 MiB | 432.9 ms / 101.2 MiB (Node) | — |
+| time | 0.7 ms / 3.3 MiB | 457.7 ms / 38.4 MiB (Python) | — |
+| git | 1.1 ms / 3.3 MiB | 485.8 ms / 38.4 MiB (Python) | — |
+| fetch (beta) | 1.0 ms / 4.8 MiB | 518.2 ms / 44.4 MiB (Python) | — |
 
 Workload per round: `initialize` + `notifications/initialized` + `tools/list` + representative
 tool calls (filesystem 5: write/read/list/info/edit — `rust-mcp-filesystem` has no `delete_file`
 tool; memory 6; sequential-thinking 3; time 3; git 5; fetch 1). The filesystem-only benchmark
 (`bench/mcp_bench.py`) uses 6 calls including `delete_file` with `--allow-unconfirmed-delete`
 on bloodmcp and the official server. Six servers × 1 / 3 / 5 sessions (sum of median peak RSS):
-20.7 / 62.1 / 103.5 MiB (bloodmcp) vs 426.5 / 1279.5 / 2132.5 MiB (official). Raw data:
-`bench/results/benchmark_all.json`, `bench/results/benchmark.json`.
+21.2 / 63.6 / 106.0 MiB (bloodmcp) vs 424.7 / 1274.1 / 2123.5 MiB (official); spawning all six
+servers of one stack concurrently measured 19.7 MiB vs 425.1 MiB. Raw data:
+`bench/results/benchmark_all.json`, `bench/results/benchmark.json`,
+`bench/results/benchmark_throughput.json`.
+
+## Throughput and p95 latency (median of 3 rounds, 0 errors)
+
+| Server | bloodmcp seq calls/s (p95) | Official seq calls/s (p95) | bloodmcp pipelined calls/s | Official pipelined calls/s |
+|---|---:|---:|---:|---:|
+| filesystem | 44,397 (0.03 ms) | 1,399 (1.91 ms) | 215,635 | 6,921 |
+| memory | 9,661 (0.29 ms) | 1,679 (1.48 ms) | 303,754 | 9,341 |
+| sequential-thinking | 62,471 (0.04 ms) | 2,509 (0.90 ms) | 236,136 | 17,236 |
+| time | 18,705 (0.06 ms) | 614 (2.55 ms) | 148,016 | 614 |
+| git | 805 (1.98 ms) | 336 (4.77 ms) | 971 | 365 |
+| fetch (beta) | 63 (19.8 ms) | 1.8 (588 ms) | 63 | 5.4 |
+
+Sequential = one request at a time; pipelined = N requests written before reading responses.
+Fetch numbers include live network latency to example.com.
 
 ## What `filesystem` supports
 
@@ -117,11 +135,25 @@ bloodmcp supervise --config supervisor.json [--pins bloodmcp.pins.json] [--cache
   (sampling, elicitation) are declined with `-32601`; other client methods return `-32601`.
   The proxy answers protocol version `2025-11-25`.
 
+## What `migrate` / `restore` / `doctor` do
+
+- `bloodmcp migrate [--dry-run] [--config <path>]... [--manifest <path>]` rewrites official
+  server entries in Claude Desktop (`mcpServers`), Cursor (`mcpServers`), OpenCode (`mcp`,
+  command arrays) and VS Code (`servers`) configs to `bloodmcp` / `bloodmcp-fetch`. It keeps
+  a `.bloodmcp.bak` next to each changed file (never overwriting an existing backup) and
+  records it in `~/.bloodmcp/migrate-manifest.json`. Non-official entries and unrelated keys
+  are preserved; configs that are not plain JSON are skipped.
+- `bloodmcp restore [--manifest <path>]` copies the backups back and clears the manifest.
+- `bloodmcp doctor [--binary <path>] [--fetch-binary <path>] [--json]` starts each of the six
+  servers, runs `initialize` + `tools/list`, and reports startup ms and tool counts; exits 1
+  if any server fails.
+
 ## Known deviations / limits
 
 - `fetch` is **beta**: simple HTML-to-text (strips script/style, basic headings/lists), not
-  readability.js; HTTPS uses Blood's **unaudited** TLS. `http.ClientFetch` refuses cleartext
-  and private addresses by default.
+  readability.js; HTTPS uses Blood's **unaudited** TLS. It refuses private/loopback addresses
+  (the official server does too) and does not implement robots.txt handling. Behaviour parity
+  is checked by `tests/parity_fetch.py` (7/7 cases).
 - `git` reads its own status via `git` CLI output; exotic states (worktrees, submodules) are
   not specifically tested.
 - `time` timezone default is `UTC` unless `TZ` is set; it does not read `/etc/localtime`.

@@ -1,0 +1,30 @@
+{
+  "name": "blood-mcp",
+  "version": "0.1.0",
+  "description": "The six official MCP reference servers (filesystem, memory, sequential-thinking, time, git, fetch) in one tiny native binary, plus tool pinning and a lazy supervisor.",
+  "license": "MIT",
+  "bin": {
+    "blood-mcp": "bin/blood-mcp.js"
+  },
+  "files": [
+    "bin/blood-mcp.js",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bloodmcp/bloodmcp.git"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "filesystem",
+    "memory",
+    "sequential-thinking",
+    "time",
+    "git",
+    "fetch"
+  ]
+}

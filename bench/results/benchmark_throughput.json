@@ -1,0 +1,145 @@
+{
+  "date": "2026-12-26",
+  "machine": "InstaBox free sandbox: 4 vCPU, 8 GiB RAM, x86-64, Debian 13",
+  "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0, uvx 0.12.23",
+  "rounds": 3,
+  "servers": [
+    {
+      "server": "filesystem",
+      "tool": "list_directory",
+      "n_seq": 200,
+      "n_pipe": 100,
+      "bloodmcp": {
+        "seq_calls_per_s": 44396.8,
+        "seq_p50_ms": 0.018,
+        "seq_p95_ms": 0.032,
+        "pipelined_calls_per_s": 215635.3,
+        "pipelined_amortized_ms": 0.005,
+        "errors": 0
+      },
+      "official": {
+        "seq_calls_per_s": 1398.5,
+        "seq_p50_ms": 0.452,
+        "seq_p95_ms": 1.909,
+        "pipelined_calls_per_s": 6920.8,
+        "pipelined_amortized_ms": 0.144,
+        "errors": 0
+      }
+    },
+    {
+      "server": "memory",
+      "tool": "read_graph",
+      "n_seq": 200,
+      "n_pipe": 100,
+      "bloodmcp": {
+        "seq_calls_per_s": 9660.6,
+        "seq_p50_ms": 0.01,
+        "seq_p95_ms": 0.29,
+        "pipelined_calls_per_s": 303753.8,
+        "pipelined_amortized_ms": 0.003,
+        "errors": 0
+      },
+      "official": {
+        "seq_calls_per_s": 1678.9,
+        "seq_p50_ms": 0.365,
+        "seq_p95_ms": 1.475,
+        "pipelined_calls_per_s": 9340.6,
+        "pipelined_amortized_ms": 0.107,
+        "errors": 0
+      }
+    },
+    {
+      "server": "sequential-thinking",
+      "tool": "sequentialthinking",
+      "n_seq": 200,
+      "n_pipe": 100,
+      "bloodmcp": {
+        "seq_calls_per_s": 62471.1,
+        "seq_p50_ms": 0.011,
+        "seq_p95_ms": 0.038,
+        "pipelined_calls_per_s": 236135.9,
+        "pipelined_amortized_ms": 0.004,
+        "errors": 0
+      },
+      "official": {
+        "seq_calls_per_s": 2508.5,
+        "seq_p50_ms": 0.387,
+        "seq_p95_ms": 0.899,
+        "pipelined_calls_per_s": 17235.5,
+        "pipelined_amortized_ms": 0.058,
+        "errors": 0
+      }
+    },
+    {
+      "server": "time",
+      "tool": "get_current_time",
+      "n_seq": 200,
+      "n_pipe": 100,
+      "bloodmcp": {
+        "seq_calls_per_s": 18704.7,
+        "seq_p50_ms": 0.02,
+        "seq_p95_ms": 0.06,
+        "pipelined_calls_per_s": 148015.9,
+        "pipelined_amortized_ms": 0.007,
+        "errors": 0
+      },
+      "official": {
+        "seq_calls_per_s": 614.4,
+        "seq_p50_ms": 1.562,
+        "seq_p95_ms": 2.549,
+        "pipelined_calls_per_s": 613.9,
+        "pipelined_amortized_ms": 1.629,
+        "errors": 0
+      }
+    },
+    {
+      "server": "git",
+      "tool": "git_status",
+      "n_seq": 100,
+      "n_pipe": 50,
+      "bloodmcp": {
+        "seq_calls_per_s": 805.3,
+        "seq_p50_ms": 1.221,
+        "seq_p95_ms": 1.977,
+        "pipelined_calls_per_s": 970.9,
+        "pipelined_amortized_ms": 1.03,
+        "errors": 0
+      },
+      "official": {
+        "seq_calls_per_s": 336.4,
+        "seq_p50_ms": 2.715,
+        "seq_p95_ms": 4.769,
+        "pipelined_calls_per_s": 364.7,
+        "pipelined_amortized_ms": 2.742,
+        "errors": 0
+      }
+    },
+    {
+      "server": "fetch",
+      "tool": "fetch",
+      "n_seq": 10,
+      "n_pipe": 10,
+      "bloodmcp": {
+        "seq_calls_per_s": 62.8,
+        "seq_p50_ms": 15.594,
+        "seq_p95_ms": 19.763,
+        "pipelined_calls_per_s": 63.0,
+        "pipelined_amortized_ms": 15.861,
+        "errors": 0
+      },
+      "official": {
+        "seq_calls_per_s": 1.8,
+        "seq_p50_ms": 544.536,
+        "seq_p95_ms": 588.022,
+        "pipelined_calls_per_s": 5.4,
+        "pipelined_amortized_ms": 185.823,
+        "errors": 0
+      }
+    }
+  ],
+  "concurrent_six": {
+    "note": "all six servers of one stack spawned concurrently, initialized + tools/list, sum of peak RSS (VmHWM), median of rounds",
+    "bloodmcp_mib": 19.7,
+    "official_mib": 425.1
+  }
+}

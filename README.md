@@ -2,58 +2,53 @@
 
 **The six official MCP reference servers, in one tiny native binary.**
 
-Status: **all six servers implemented + tool-definition pinning + lazy supervisor proxy + conformance fixture** (five servers, `pin` and `supervise` in the core binary; `fetch` in a separate beta binary; `bloodmcp-fixture` is a test-only binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
+`filesystem` · `memory` · `sequential-thinking` · `time` · `git` · `fetch` (beta) — plus
+tool-definition pinning (`pin`), a lazy supervisor proxy (`supervise`), and config migration
+(`migrate` / `doctor` / `restore`). Written in [Blood](https://blood-lang.org) on the
+first-party `pkg/mcp` library, MIT licensed, no Node or Python at runtime.
 
-Filesystem server, 4 vCPU / 8 GiB Linux, median of 10 runs:
+## Install (one command)
 
-| | Cold start | Peak RSS |
-|---|---:|---:|
-| **bloodmcp** (Blood 0.0.23) | **1.0 ms** | **3.2 MiB** |
-| `rust-mcp-filesystem` 0.5.1 | 30.1 ms | 52.8 MiB |
-| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 424.3 ms | 100.8 MiB |
-
-All six servers vs their official counterparts (median of 10 runs, 0 tool errors):
-
-| Server | bloodmcp start / RSS | Official start / RSS | Speed-up / RSS ratio |
-|---|---|---|---:|
-| filesystem | 0.6 ms / 3.2 MiB | 373.6 ms / 100.2 MiB (Node) · 27.6 ms / 52.8 MiB (Rust) | ~620× / 31× (vs Node) |
-| memory | 0.7 ms / 3.2 MiB | 345.9 ms / 100.9 MiB (Node) | ~490× / 31× |
-| sequential-thinking | 0.5 ms / 3.0 MiB | 393.3 ms / 100.6 MiB (Node) | ~790× / 33× |
-| time | 0.8 ms / 3.3 MiB | 431.2 ms / 39.5 MiB (Python) | ~540× / 12× |
-| git | 1.0 ms / 3.3 MiB | 464.9 ms / 39.6 MiB (Python) | ~460× / 12× |
-| fetch (beta) | 1.1 ms / 4.7 MiB | 470.9 ms / 45.7 MiB (Python) | ~430× / 10× |
-
-Six servers × 1 / 3 / 5 sessions (sum of median peak RSS): **20.7 / 62.1 / 103.5 MiB** for bloodmcp vs **426.5 / 1279.5 / 2132.5 MiB** for the official servers. Full raw data: [bench/results/benchmark_all.json](bench/results/benchmark_all.json) and [bench/results/benchmark.json](bench/results/benchmark.json).
-
-Differential parity vs official servers: filesystem 19/19 · memory 11/11 · sequential-thinking 3/3 · time 9/9 · git 14/14. Unit tests: 55 (core) + 4 (fetch) + 6 (fixture); 44-check supervisor e2e demo. Official MCP conformance kit: **30/30** non-transport server scenarios pass against the test-only fixture binary (our six servers pass the 4 scenarios applicable to them). Raw results and benchmark data in [bench/results/](bench/results/).
+Linux / macOS:
 
 ```sh
-bloodmcp pin --pins bloodmcp.pins.json --tools tools.json --approve  # freeze approved tool definitions
-bloodmcp pin --pins bloodmcp.pins.json --tools tools.json            # detect changed/added/removed tools
-bloodmcp supervise --config supervisor.json [--pins bloodmcp.pins.json] [--cache tools-cache.json]
+curl -fsSL https://github.com/bloodmcp/bloodmcp/releases/latest/download/install.sh | sh
 ```
 
-## The problem
+Windows (x64):
 
-AI coding apps (Claude Code, Claude Desktop, Cursor, Codex, OpenCode, VS Code) don't bundle the official MCP reference servers. You install them separately from npm/PyPI, and the app launches a fresh Node or Python process for each one, in every session:
+```powershell
+irm https://github.com/bloodmcp/bloodmcp/releases/latest/download/install.ps1 | iex
+```
 
-- `filesystem`, `memory`, `sequential-thinking` → Node via `npx` (217 MB / 5.3 s, 213 MB / 5.4 s, 216 MB / 4.5 s)
-- `git`, `time`, `fetch` → Python via `uvx`
-- Six servers ≈ **1.35 GB** in one session; five open sessions ≈ **6.75 GB**; users report 46 `node.exe` helpers using **4.86 GB**
-- `@modelcontextprotocol/server-filesystem` alone: **1.17 M npm downloads/week**
-- The official repo calls them *"reference implementations … not production-ready"*
+Or zero-install via the npm shim (downloads the binary for your OS/arch on first run):
 
-## What we're building
+```sh
+npx -y blood-mcp filesystem --allow /path
+npx -y blood-mcp fetch
+```
 
-One ~8 MB static binary written in [Blood](https://blood-lang.org), MIT licensed, built on the Apache-2.0 [`jamesward/blood-mcp`](https://github.com/jamesward/blood-mcp) protocol library.
+Or Docker:
 
-- Drop-in replacements: `filesystem`, `memory`, `sequential-thinking`, `time`, `git`, `fetch` (beta — Blood's TLS is unaudited)
-- Same tool names, schemas and behaviour as the official servers; one-line config change
-- `blood-mcp migrate` rewrites existing client configs (with backup + `restore`), `blood-mcp doctor` prints startup ms and RAM
-- Target: ~10–15 MB RAM per server, ~20 ms start, no Node/Python required
-- No telemetry, no secrets, no cloud dependency
+```sh
+docker run -i --rm -v /host/work:/work bloodmcp filesystem --allow /work
+```
 
-Example (once built):
+The installer downloads the prebuilt binary for your platform, verifies its SHA-256 against
+`SHA256SUMS.txt`, installs `bloodmcp` and `bloodmcp-fetch` to `~/.bloodmcp/bin`
+(`%LOCALAPPDATA%\bloodmcp\bin` on Windows), and adds that directory to your PATH.
+
+Then:
+
+```sh
+bloodmcp doctor     # verify all six servers start (prints startup ms and tool counts)
+bloodmcp migrate    # rewrite existing MCP client configs (Claude Desktop, Cursor, OpenCode, VS Code)
+bloodmcp restore    # undo the migration from the backups
+```
+
+`migrate` keeps a `.bloodmcp.bak` next to each rewritten config and records it in
+`~/.bloodmcp/migrate-manifest.json`; `restore` copies the backups back. `--dry-run` shows what
+would change. Existing configs are rewritten from:
 
 ```diff
 - "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"]
@@ -62,15 +57,111 @@ Example (once built):
 
 More config examples: [config/examples.md](config/examples.md).
 
+## What's included
+
+| Subcommand | Official package | Tools | Differential parity |
+|---|---|---:|---|
+| `filesystem` | `@modelcontextprotocol/server-filesystem` (npm) | 18 | 19/19 |
+| `memory` | `@modelcontextprotocol/server-memory` (npm) | 9 | 11/11 |
+| `sequential-thinking` | `@modelcontextprotocol/server-sequential-thinking` (npm) | 1 | 3/3 |
+| `time` | `mcp-server-time` (PyPI) | 3 | 9/9 (incl. DST edges) |
+| `git` | `mcp-server-git` (PyPI) | 15 | 14/14 (incl. mutations) |
+| `fetch` (separate binary, **beta**) | `mcp-server-fetch` (PyPI) | 1 | 7/7 behaviour cases |
+| `pin` | — | CLI | 5 unit tests + live tamper demo |
+| `supervise` | — | proxy | 12 unit tests + 44-check e2e demo |
+| `migrate` / `restore` / `doctor` | — | CLI | 9 unit tests + 34-check e2e demo |
+
+- `bloodmcp pin --pins pins.json --tools tools.json [--approve]` freezes tool definitions
+  (BLAKE3 over name + description + input schema) and exits 1 on drift.
+- `bloodmcp supervise --config cfg.json [--pins pins.json] [--cache cache.json]` fronts many
+  upstream MCP servers as `<server>__<tool>` with lazy start, child reuse, idle stop, tool
+  caching, per-server pin drift blocking and a `maxMemoryMB` cap.
+- `bloodmcp-fixture` is a test-only binary used to run the official conformance kit's fixture
+  scenarios; it is not part of the release archives.
+
+## Benchmarks
+
+4 vCPU / 8 GiB Linux, median of 10 runs, 0 tool errors. All six servers vs their official
+counterparts (Node 24 for npm servers, Python via uvx for PyPI servers):
+
+| Server | bloodmcp start / peak RSS | Official start / peak RSS | Rust start / peak RSS |
+|---|---|---|---:|
+| filesystem | 1.2 ms / 3.3 MiB | 482.2 ms / 101.3 MiB (Node) | 37.2 ms / 53.0 MiB |
+| memory | 1.2 ms / 3.3 MiB | 463.9 ms / 101.0 MiB (Node) | — |
+| sequential-thinking | 1.2 ms / 3.2 MiB | 432.9 ms / 101.2 MiB (Node) | — |
+| time | 0.7 ms / 3.3 MiB | 457.7 ms / 38.4 MiB (Python) | — |
+| git | 1.1 ms / 3.3 MiB | 485.8 ms / 38.4 MiB (Python) | — |
+| fetch (beta) | 1.0 ms / 4.8 MiB | 518.2 ms / 44.4 MiB (Python) | — |
+
+Six servers × 1 / 3 / 5 sessions (sum of median peak RSS): **21.2 / 63.6 / 106.0 MiB** for
+bloodmcp vs **424.7 / 1274.1 / 2123.5 MiB** for the official servers. Spawning all six servers
+of one stack concurrently measured **19.7 MiB** vs **425.1 MiB**.
+
+Throughput and p95 latency (sequential calls, then pipelined calls written before reading):
+
+| Server | bloodmcp seq calls/s (p95) | Official seq calls/s (p95) | bloodmcp pipelined calls/s | Official pipelined calls/s |
+|---|---:|---:|---:|---:|
+| filesystem | 44,397 (0.03 ms) | 1,399 (1.91 ms) | 215,635 | 6,921 |
+| memory | 9,661 (0.29 ms) | 1,679 (1.48 ms) | 303,754 | 9,341 |
+| sequential-thinking | 62,471 (0.04 ms) | 2,509 (0.90 ms) | 236,136 | 17,236 |
+| time | 18,705 (0.06 ms) | 614 (2.55 ms) | 148,016 | 614 |
+| git | 805 (1.98 ms) | 336 (4.77 ms) | 971 | 365 |
+| fetch (beta) | 63 (19.8 ms) | 1.8 (588 ms) | 63 | 5.4 |
+
+Raw data: [bench/results/benchmark_all.json](bench/results/benchmark_all.json),
+[benchmark_throughput.json](bench/results/benchmark_throughput.json),
+[benchmark.json](bench/results/benchmark.json) (filesystem-only 6-call workload),
+[conformance.json](bench/results/conformance.json), `parity*.json`.
+
+## Tests and conformance
+
+- Unit tests: **64 core + 4 fetch + 6 fixture** (`blood test` in the root, `fetch/`, `fixture/`).
+- Differential parity vs official servers: filesystem 19/19 · memory 11/11 ·
+  sequential-thinking 3/3 · time 9/9 · git 14/14 · fetch 7/7 behaviour cases.
+- E2E demos: supervisor 44 checks, migrate/restore/doctor 34 checks.
+- Official MCP conformance kit (`@modelcontextprotocol/conformance@0.1.16`): **30/30**
+  non-transport server scenarios pass (38 checks, 0 failed) against the test-only fixture
+  binary. The two SSE transport scenarios exercise the HTTP bridge, not the stdio server, and
+  report only warnings. The six shipped servers pass the 4 scenarios applicable to them
+  (`server-initialize`, `ping`, `tools-list`, `dns-rebinding-protection`).
+
+```sh
+python3 tests/run_all.py --binary dist/bloodmcp
+python3 tests/run_conformance.py --binary dist/bloodmcp-fixture
+```
+
+## Platform support
+
+| Platform | Status |
+|---|---|
+| Linux x86_64 | built and tested (static musl binary) |
+| Linux arm64 | built in CI on native arm64 runner; not tested locally |
+| macOS arm64 | built in CI on native arm64 runner; not tested locally |
+| Windows x86_64 | built natively; installer and Docker path tested; native `.exe` execution blocked on the dev laptop by Smart App Control, so runtime testing on Windows was done through Docker |
+
 ## Status and honesty
 
-- Blood is **pre-alpha**: breaking changes before 1.0, ownership checker gaps, unaudited crypto/TLS. This project is for development and benchmarking, not production yet.
-- Nothing is claimed to work until `blood check`, `blood test`, the official MCP conformance suite and differential parity tests against the Node/Python servers pass in the sandbox.
-- Benchmarks will ship with raw data, reproducible commands, and published losses.
+- Blood is **pre-alpha**: breaking changes before 1.0, ownership checker gaps, unaudited
+  crypto/TLS. This project is for development and benchmarking, not production yet.
+- `fetch` is **beta**: simple HTML-to-text (not readability.js), unaudited TLS, and it does
+  not implement robots.txt handling. It refuses private/loopback addresses like the official
+  server does.
+- Parity suites cover representative cases, not every argument/edge case. Known deviations:
+  `time` defaults to UTC unless `TZ` is set (does not read `/etc/localtime`); `git` exotic
+  states (worktrees, submodules) are not specifically tested; `fetch` extraction differs from
+  readability.js by design.
+- Benchmarks measure cold start, peak RSS, sequential and pipelined throughput on a small
+  workload; they are not a full workload suite. The 1/3/5-session table is the sum of measured
+  per-server medians, anchored by the measured concurrent six-server stack.
+- CI workflows are committed but have not run on GitHub yet (the repository is local-only);
+  Linux arm64 and macOS arm64 artifacts are produced by those workflows.
+- Release placeholders: `packaging/server.json` and `packaging/homebrew/bloodmcp.rb` use the
+  `bloodmcp/bloodmcp` GitHub namespace and must be updated to the real repository before
+  publishing. See [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Quick links
 
-- [Plan and timeline](docs/PLAN.md) · [The six servers](docs/SERVERS.md) · [Config examples](config/examples.md) · [Benchmark rules](bench/README.md) · [Agent rules](AGENTS.md)
+- [Plan and timeline](docs/PLAN.md) · [The six servers](docs/SERVERS.md) · [Releasing](docs/RELEASING.md) · [Config examples](config/examples.md) · [Benchmark rules](bench/README.md) · [Agent rules](AGENTS.md)
 
 ## Licence
 

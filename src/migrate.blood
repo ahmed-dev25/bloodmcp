@@ -1,0 +1,477 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct ManifestEntry {
+    pub config: str,
+    pub backup: str,
+}
+
+@derive(std.Json)
+pub struct Manifest {
+    pub version: u64 = 1,
+    pub entries: Vec<ManifestEntry>,
+}
+
+@derive(std.Json)
+pub struct DoctorResult {
+    pub name: str,
+    pub ok: bool,
+    pub start_ms: f64,
+    pub tools: u64,
+    pub error: str,
+}
+
+fn s_has(argv: Vec<str>, flag: str) -> bool {
+    for a in argv { if a == flag { return true } }
+    false
+}
+
+fn jstr(s: str) -> std.json.Value {
+    std.json.Value.Str { value: s.clone() }
+}
+
+fn jlist(items: Vec<str>) -> std.json.Value {
+    let b = std.buf.new<std.json.Value>()
+    for s in items { b.push(jstr(s)) }
+    std.json.Value.List { items: b }
+}
+
+pub fn jget(v: std.json.Value, key: str) -> std.json.Value {
+    (v.get_view(key) ?? std.json.Value.Null).to_owned()
+}
+
+pub fn obj_set(move v: std.json.Value, key: str, move val: std.json.Value) -> std.json.Value {
+    match move v {
+        .Object { keys, values } => {
+            let i: u64 = 0
+            let found = false
+            while i < keys.len() {
+                if keys.get(i) == key { found = true; break }
+                i += 1
+            }
+            if found { values.set(i, move val) } else { keys.push(key.clone()); values.push(move val) }
+            std.json.Value.Object { keys: keys, values: values }
+        },
+        other => other,
+    }
+}
+
+fn obj_keys(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    match v {
+        .Object { keys, .. } => {
+            let i: u64 = 0
+            while i < keys.len() { out.push(keys.get(i).clone()); i += 1 }
+        },
+        _ => (),
+    }
+    out
+}
+
+fn jstr_list(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    match v {
+        .List { items } => {
+            let i: u64 = 0
+            while i < items.len() {
+                match items.get(i) {
+                    .Str { value } => out.push(value.clone()),
+                    _ => (),
+                }
+                i += 1
+            }
+        },
+        _ => (),
+    }
+    out
+}
+
+pub fn basename(p: str) -> str {
+    let s = p.replace("\\", "/")
+    let parts = s.split("/")
+    if parts.len() == 0 { return s.clone() }
+    parts[parts.len() - 1].clone()
+}
+
+fn tail_from(args: Vec<str>, from: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    let i = from
+    while i < args.len() { out.push(args[i].clone()); i += 1 }
+    out
+}
+
+fn with_sub(sub: str, args: Vec<str>, from: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    if sub != "" { out.push(sub.clone()) }
+    let i = from
+    while i < args.len() { out.push(args[i].clone()); i += 1 }
+    out
+}
+
+/// Maps an official server invocation (npx/uvx package) to the bloodmcp equivalent.
+/// Returns (new_command, new_args) or None when the invocation is not an official server.
+pub fn rewrite_official(command: str, args: Vec<str>) -> Option<(str, Vec<str>)> {
+    let base = std.text.ascii_lower_str(basename(command))
+    let is_npx = base == "npx" || base == "npx.cmd" || base == "bunx" || base == "pnpx" || base == "pnpx.cmd"
+    let is_uvx = base == "uvx" || base == "uvx.exe" || base == "uv" || base == "uv.exe"
+    if is_npx {
+        let i: u64 = 0
+        while i < args.len() {
+            let a = args[i]
+            if a.contains("@modelcontextprotocol/server-filesystem") {
+                return .Some(("bloodmcp".clone(), with_sub("filesystem", args, i + 1)))
+            }
+            if a.contains("@modelcontextprotocol/server-memory") {
+                return .Some(("bloodmcp".clone(), with_sub("memory", args, i + 1)))
+            }
+            if a.contains("@modelcontextprotocol/server-sequential-thinking") {
+                return .Some(("bloodmcp".clone(), with_sub("sequential-thinking", args, i + 1)))
+            }
+            i += 1
+        }
+    }
+    if is_uvx {
+        let i: u64 = 0
+        while i < args.len() {
+            let a = args[i]
+            if a == "mcp-server-time" || a.starts_with("mcp-server-time@") || a.starts_with("mcp-server-time==") {
+                return .Some(("bloodmcp".clone(), with_sub("time", args, i + 1)))
+            }
+            if a == "mcp-server-git" || a.starts_with("mcp-server-git@") || a.starts_with("mcp-server-git==") {
+                return .Some(("bloodmcp".clone(), with_sub("git", args, i + 1)))
+            }
+            if a == "mcp-server-fetch" || a.starts_with("mcp-server-fetch@") || a.starts_with("mcp-server-fetch==") {
+                return .Some(("bloodmcp-fetch".clone(), with_sub("", args, i + 1)))
+            }
+            i += 1
+        }
+    }
+    .None
+}
+
+fn rewrite_entry(move entry: std.json.Value) -> (std.json.Value, bool) {
+    if !entry.is_object() { return (entry, false) }
+    let cmd_v = jget(entry, "command")
+    let cmd = ""
+    let args: Vec<str> = []
+    let is_list = false
+    match cmd_v {
+        .Str { value } => { cmd = value.clone() },
+        .List { items: _ } => {
+            let parts = jstr_list(jget(entry, "command"))
+            if parts.len() == 0 { return (entry, false) }
+            cmd = parts[0].clone()
+            args = tail_from(parts, 1)
+            is_list = true
+        },
+        _ => return (entry, false),
+    }
+    if !is_list { args = jstr_list(jget(entry, "args")) }
+    match rewrite_official(cmd, args) {
+        .None => (entry, false),
+        .Some(pair) => {
+            let new_cmd = pair.0
+            let new_args = pair.1
+            let final_args = if new_cmd == "bloodmcp" && new_args.len() == 1 && new_args[0] == "memory" {
+                let env = jget(entry, "env")
+                let mp = jget(env, "MEMORY_FILE_PATH")
+                match mp {
+                    .Str { value } => {
+                        if value != "" {
+                            let a = new_args.clone()
+                            a.push(value.clone())
+                            a
+                        } else { new_args }
+                    },
+                    _ => new_args,
+                }
+            } else { new_args }
+            if is_list {
+                let full: Vec<str> = []
+                full.push(new_cmd.clone())
+                for a in final_args { full.push(a.clone()) }
+                let e2 = obj_set(move entry, "command", jlist(full))
+                (e2, true)
+            } else {
+                let e2 = obj_set(move entry, "command", jstr(new_cmd))
+                let e3 = obj_set(move e2, "args", jlist(final_args))
+                (e3, true)
+            }
+        },
+    }
+}
+
+fn migrate_container(move container: std.json.Value) -> (std.json.Value, u64) {
+    if !container.is_object() { return (container, 0) }
+    let keys = obj_keys(container)
+    let changes: u64 = 0
+    for k in keys {
+        let entry = jget(container, k)
+        let (e2, changed) = rewrite_entry(move entry)
+        if changed {
+            container = obj_set(move container, k, move e2)
+            changes += 1
+        }
+    }
+    (container, changes)
+}
+
+/// Rewrites official MCP server entries in a client config JSON text.
+/// Returns (new_text, number_of_servers_changed); unchanged text when nothing matched.
+pub fn migrate_config_text(raw: str) -> (str, u64) {
+    let parsed = try { std.json.Value.parse(raw.clone())? } catch { std.json.Bad { .. } => return (raw.clone(), 0) }
+    if !parsed.is_object() { return (raw.clone(), 0) }
+    let v = parsed
+    let total: u64 = 0
+    for ckey in ["mcpServers", "mcp", "servers"] {
+        let c = jget(v, ckey)
+        if c.is_object() {
+            let (c2, n) = migrate_container(move c)
+            if n > 0 {
+                v = obj_set(move v, ckey, move c2)
+                total += n
+            }
+        }
+    }
+    if total == 0 { return (raw.clone(), 0) }
+    let out = std.json.encode_pretty(v)
+    (out, total)
+}
+
+fn home_dir() -> str needs { std.sys.Env } {
+    if std.os.target_os() == 2u8 {
+        match std.sys.Env.var("USERPROFILE") {
+            .Some(h) => if h != "" { return h.clone() },
+            .None => (),
+        }
+    }
+    match std.sys.Env.var("HOME") {
+        .Some(h) => if h != "" { return h.clone() },
+        .None => (),
+    }
+    ".".clone()
+}
+
+fn path_join(a: str, b: str) -> str {
+    if a.ends_with("/") || a.ends_with("\\") { "${a}${b}" }
+    else if std.os.target_os() == 2u8 { "${a}\\${b}" }
+    else { "${a}/${b}" }
+}
+
+fn candidate_configs() -> Vec<str> needs { std.sys.Env } {
+    let home = home_dir()
+    let out: Vec<str> = []
+    let os = std.os.target_os()
+    if os == 2u8 {
+        match std.sys.Env.var("APPDATA") {
+            .Some(a) => if a != "" { out.push(path_join(path_join(a, "Claude"), "claude_desktop_config.json")) },
+            .None => (),
+        }
+        out.push(path_join(path_join(home, ".cursor"), "mcp.json"))
+        out.push(path_join(path_join(path_join(home, ".config"), "opencode"), "opencode.json"))
+        out.push(path_join(path_join(path_join(home, ".config"), "opencode"), "opencode.jsonc"))
+    } else if os == 1u8 {
+        out.push(path_join(path_join(path_join(path_join(home, "Library"), "Application Support"), "Claude"), "claude_desktop_config.json"))
+        out.push(path_join(path_join(home, ".cursor"), "mcp.json"))
+        out.push(path_join(path_join(path_join(home, ".config"), "opencode"), "opencode.json"))
+        out.push(path_join(path_join(path_join(home, ".config"), "opencode"), "opencode.jsonc"))
+    } else {
+        out.push(path_join(path_join(path_join(path_join(home, ".config"), "Claude"), "claude_desktop_config.json"), ""))
+        out.push(path_join(path_join(home, ".cursor"), "mcp.json"))
+        out.push(path_join(path_join(path_join(home, ".config"), "opencode"), "opencode.json"))
+        out.push(path_join(path_join(path_join(home, ".config"), "opencode"), "opencode.jsonc"))
+    }
+    out
+}
+
+fn file_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { let _ = std.sys.Fs.stat(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+fn read_text_opt(path: str) -> Option<str> needs { std.sys.Fs } {
+    try { let t = std.sys.Fs.read_text(path)?; .Some(t) } catch {
+        std.sys.IoError { .. } => .None
+        std.Malformed { .. } => .None
+    }
+}
+
+fn write_text(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.bytes.of_str(text)
+    let _ = std.sys.Fs.write(path, bytes)?
+}
+
+fn manifest_path(argv: Vec<str>) -> str needs { std.sys.Env } {
+    match s_arg(argv, "--manifest") {
+        .Some(p) => p,
+        .None => path_join(path_join(home_dir(), ".bloodmcp"), "migrate-manifest.json"),
+    }
+}
+
+fn load_manifest(path: str) -> Manifest needs { std.sys.Fs } {
+    match read_text_opt(path) {
+        .Some(raw) => std.json.decode<Manifest>(raw) ?? Manifest { version: 1, entries: [] },
+        .None => Manifest { version: 1, entries: [] },
+    }
+}
+
+fn save_manifest(path: str, manifest: Manifest) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let text = std.json.encode_pretty(manifest)
+    write_text(path, text)?
+}
+
+pub fn serve_migrate() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    try {
+        let argv = std.os.args()
+        let dry_run = s_has(argv, "--dry-run")
+        let explicit: Vec<str> = []
+        let i: u64 = 0
+        while i + 1 < argv.len() {
+            if argv[i] == "--config" { explicit.push(argv[i + 1].clone()) }
+            i += 1
+        }
+        let targets = if explicit.len() > 0 { explicit } else { candidate_configs() }
+        let mpath = manifest_path(argv)
+        let manifest = load_manifest(mpath)
+        let changed_files: u64 = 0
+        let changed_servers: u64 = 0
+        for path in targets {
+            match read_text_opt(path) {
+                .None => (),
+                .Some(raw) => {
+                    let (new_text, n) = migrate_config_text(raw)
+                    if n > 0 {
+                        changed_files += 1
+                        changed_servers += n
+                        if dry_run {
+                            std.sys.Stdio.write_out("would migrate ${path} (${n} server(s))\n")?
+                        } else {
+                            let backup = "${path}.bloodmcp.bak"
+                            if !file_exists(backup) {
+                                let _ = std.sys.Fs.copy_file(path, backup)?
+                            }
+                            write_text(path, new_text)?
+                            manifest.entries.push(ManifestEntry { config: path.clone(), backup: backup.clone() })
+                            std.sys.Stdio.write_out("migrated ${path} (${n} server(s)); backup: ${backup}\n")?
+                        }
+                    } else {
+                        std.sys.Stdio.write_out("unchanged ${path}\n")?
+                    }
+                },
+            }
+        }
+        if !dry_run && changed_files > 0 { save_manifest(mpath, manifest)? }
+        if changed_files == 0 {
+            std.sys.Stdio.write_out("No official MCP server entries found to migrate.\n")?
+        } else if dry_run {
+            std.sys.Stdio.write_out("Dry run: ${changed_files} file(s), ${changed_servers} server(s) would change.\n")?
+        } else {
+            std.sys.Stdio.write_out("Migrated ${changed_servers} server(s) in ${changed_files} file(s). Run 'bloodmcp restore' to undo.\n")?
+        }
+        0
+    } catch {
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("migrate: io error"); 1 }
+    }
+}
+
+pub fn serve_restore() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    try {
+        let argv = std.os.args()
+        let mpath = manifest_path(argv)
+        let manifest = load_manifest(mpath)
+        if manifest.entries.len() == 0 {
+            std.sys.Stdio.write_out("Nothing to restore (no migration manifest at ${mpath}).\n")?
+            return 0
+        }
+        let restored: u64 = 0
+        for e in manifest.entries {
+            if file_exists(e.backup) {
+                let _ = std.sys.Fs.copy_file(e.backup, e.config)?
+                std.sys.Stdio.write_out("restored ${e.config}\n")?
+                restored += 1
+            } else {
+                std.sys.Stdio.write_out("missing backup for ${e.config}: ${e.backup}\n")?
+            }
+        }
+        save_manifest(mpath, Manifest { version: 1, entries: [] })?
+        std.sys.Stdio.write_out("Restored ${restored} config file(s).\n")?
+        0
+    } catch {
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("restore: io error"); 1 }
+    }
+}
+
+fn fmt_ms(ms: f64) -> str {
+    let tenths = (ms * 10.0).to_u64()
+    "${tenths / 10}.${tenths % 10}"
+}
+
+fn pad_name(name: str) -> str {
+    let out = name.clone()
+    while out.len() < 20 { out.push(" ") }
+    out
+}
+
+fn probe_server(name: str, cmd: Vec<str>) -> DoctorResult needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    let c = std.sys.command(cmd[0].clone())
+    let args: Vec<str> = []
+    let i: u64 = 1
+    while i < cmd.len() { args.push(cmd[i].clone()); i += 1 }
+    c.args = args
+    let child = std.sys.spawn_io(c, std.sys.SpawnOptions.piped()) ?? return DoctorResult { name: name.clone(), ok: false, start_ms: 0.0, tools: 0, error: "could not start process".clone() }
+    let buf = std.bytes.Bytes.new()
+    let t0 = std.sys.Clock.now()
+    let init_ok = child_initialize(mut child, mut buf)
+    let t1 = std.sys.Clock.now()
+    if !init_ok {
+        std.sys.IoChild.abort(move child)
+        return DoctorResult { name: name.clone(), ok: false, start_ms: 0.0, tools: 0, error: "initialize failed".clone() }
+    }
+    let tools = match child_list_tools(mut child, mut buf) {
+        .Some(ts) => ts.len(),
+        .None => 0u64,
+    }
+    std.sys.IoChild.abort(move child)
+    let ms = (t1 - t0).to_f64() / 1_000_000.0
+    DoctorResult {
+        name: name.clone(),
+        ok: tools > 0,
+        start_ms: ms,
+        tools: tools,
+        error: if tools > 0 { "".clone() } else { "tools/list failed".clone() },
+    }
+}
+
+pub fn serve_doctor() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    let argv = std.os.args()
+    let bin = s_arg(argv, "--binary") ?? (std.sys.Env.var("BLOODMCP_BIN") ?? "bloodmcp".clone())
+    let fetch_bin = s_arg(argv, "--fetch-binary") ?? (std.sys.Env.var("BLOODMCP_FETCH") ?? "bloodmcp-fetch".clone())
+    let json_mode = s_has(argv, "--json")
+    let tmp = std.sys.Env.var("TEMP") ?? (std.sys.Env.var("TMPDIR") ?? ".".clone())
+    let mem_file = path_join(tmp, "bloodmcp-doctor-memory.jsonl")
+    let specs: Vec<(str, Vec<str>)> = []
+    specs.push(("filesystem", [bin.clone(), "filesystem".clone(), "--allow".clone(), ".".clone()]))
+    specs.push(("memory", [bin.clone(), "memory".clone(), mem_file.clone()]))
+    specs.push(("sequential-thinking", [bin.clone(), "sequential-thinking".clone()]))
+    specs.push(("time", [bin.clone(), "time".clone()]))
+    specs.push(("git", [bin.clone(), "git".clone()]))
+    specs.push(("fetch", [fetch_bin.clone()]))
+    let results: Vec<DoctorResult> = []
+    let bad: u64 = 0
+    for sp in specs {
+        let r = probe_server(sp.0, sp.1)
+        if !r.ok { bad += 1 }
+        results.push(r)
+    }
+    if json_mode {
+        std.sys.Stdio.write_out("${std.json.encode(results)}\n") catch { std.sys.IoError { .. } => () }
+    } else {
+        for r in results {
+            if r.ok {
+                std.sys.Stdio.write_out("${pad_name(r.name)} ok    ${fmt_ms(r.start_ms)} ms   ${r.tools} tools\n") catch { std.sys.IoError { .. } => () }
+            } else {
+                std.sys.Stdio.write_out("${pad_name(r.name)} FAIL  ${r.error}\n") catch { std.sys.IoError { .. } => () }
+            }
+        }
+    }
+    if bad > 0 { 1 } else { 0 }
+}

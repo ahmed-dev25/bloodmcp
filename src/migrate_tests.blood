@@ -1,0 +1,96 @@
+namespace bloodmcp
+
+test "rewrite_official maps npx servers to bloodmcp subcommands" {
+    let fs = rewrite_official("npx", ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "/work"]) ?? ("", [])
+    assert fs.0 == "bloodmcp"
+    assert fs.1.len() == 2
+    assert fs.1[0] == "filesystem"
+    assert fs.1[1] == "/work"
+    let mem = rewrite_official("npx.cmd", ["-y", "@modelcontextprotocol/server-memory"]) ?? ("", [])
+    assert mem.0 == "bloodmcp"
+    assert mem.1.len() == 1
+    assert mem.1[0] == "memory"
+    let think = rewrite_official("npx", ["-y", "@modelcontextprotocol/server-sequential-thinking@2.2.2"]) ?? ("", [])
+    assert think.1[0] == "sequential-thinking"
+}
+
+test "rewrite_official maps uvx servers to bloodmcp subcommands" {
+    let t = rewrite_official("uvx", ["mcp-server-time"]) ?? ("", [])
+    assert t.0 == "bloodmcp"
+    assert t.1[0] == "time"
+    let g = rewrite_official("uvx", ["mcp-server-git", "--repository", "/repo"]) ?? ("", [])
+    assert g.0 == "bloodmcp"
+    assert g.1[0] == "git"
+    assert g.1[1] == "--repository"
+    let f = rewrite_official("uvx", ["mcp-server-fetch"]) ?? ("", [])
+    assert f.0 == "bloodmcp-fetch"
+    assert f.1.len() == 0
+    let pinned = rewrite_official("uvx", ["mcp-server-time==2025.1.1"]) ?? ("", [])
+    assert pinned.1[0] == "time"
+}
+
+test "rewrite_official ignores unrelated and already migrated commands" {
+    assert rewrite_official("npx", ["-y", "@modelcontextprotocol/server-github"]) is .None
+    assert rewrite_official("bloodmcp", ["filesystem", "--allow", "/x"]) is .None
+    assert rewrite_official("node", ["server.js"]) is .None
+    assert rewrite_official("uvx", ["some-other-tool"]) is .None
+}
+
+test "basename handles both separators" {
+    assert basename("npx") == "npx"
+    assert basename("/usr/local/bin/uvx") == "uvx"
+    assert basename("C:\\Program Files\\nodejs\\npx.cmd") == "npx.cmd"
+}
+
+test "migrate_config_text rewrites Claude-style mcpServers and preserves other keys" {
+    let raw = r#"{"theme":"dark","mcpServers":{"fs":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","/work"]},"mem":{"command":"npx","args":["-y","@modelcontextprotocol/server-memory"],"env":{"MEMORY_FILE_PATH":"/data/mem.jsonl"}},"other":{"command":"my-server","args":["--x"]}}}"#
+    let (out, n) = migrate_config_text(raw)
+    assert n == 2
+    assert out.contains("\"theme\": \"dark\"")
+    assert out.contains("\"command\": \"bloodmcp\"")
+    assert out.contains("\"filesystem\"")
+    assert out.contains("\"/data/mem.jsonl\"")
+    assert out.contains("\"my-server\"")
+    assert !out.contains("npx")
+    assert !out.contains("@modelcontextprotocol")
+}
+
+test "migrate_config_text rewrites OpenCode-style command arrays" {
+    let raw = r#"{"mcp":{"filesystem":{"type":"local","command":["npx","-y","@modelcontextprotocol/server-filesystem","/work"],"enabled":true},"remote":{"type":"remote","url":"https://example.test/mcp"}}}"#
+    let (out, n) = migrate_config_text(raw)
+    assert n == 1
+    assert out.contains("\"bloodmcp\"")
+    assert out.contains("\"filesystem\"")
+    assert out.contains("\"enabled\": true")
+    assert out.contains("https://example.test/mcp")
+    assert !out.contains("npx")
+}
+
+test "migrate_config_text rewrites VS Code-style servers" {
+    let raw = r#"{"servers":{"time":{"type":"stdio","command":"uvx","args":["mcp-server-time"]}}}"#
+    let (out, n) = migrate_config_text(raw)
+    assert n == 1
+    assert out.contains("\"command\": \"bloodmcp\"")
+    assert out.contains("\"time\"")
+    assert !out.contains("uvx")
+}
+
+test "migrate_config_text leaves unrelated or invalid configs untouched" {
+    let raw = r#"{"mcpServers":{"custom":{"command":"my-server","args":[]}}}"#
+    let (out, n) = migrate_config_text(raw)
+    assert n == 0
+    assert out == raw
+    let bad = "{not json"
+    let (out2, n2) = migrate_config_text(bad)
+    assert n2 == 0
+    assert out2 == bad
+}
+
+test "obj_set replaces an existing key and appends a new one" {
+    let v = std.json.Value.parse(r#"{"a":1}"#)?
+    let v2 = obj_set(move v, "a", jstr("x"))
+    assert (jget(v2, "a").as_str() ?? "") == "x"
+    let v3 = obj_set(move v2, "b", jstr("y"))
+    assert (jget(v3, "b").as_str() ?? "") == "y"
+    assert (jget(v3, "a").as_str() ?? "") == "x"
+}

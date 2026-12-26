@@ -1,7 +1,11 @@
-bloodmcp — third-party notices
+bloodmcp - third-party notices
 
-This project plans to depend on `jamesward/blood-mcp` (https://github.com/jamesward/blood-mcp),
-which is licensed under the Apache License, Version 2.0. When that dependency is added,
-its LICENSE and NOTICE files will be included in distributions of this project.
+bloodmcp is built with the Blood compiler and its first-party packages (`mcp`, `mcp.stdio`,
+`time`) from https://github.com/anomalyco/blood, licensed under the MIT License
+(Copyright (c) 2026 Anomaly). The Blood toolchain is a build-time dependency; the packages are
+compiled into the binaries.
+
+The conformance fixture binary (`bloodmcp-fixture`) is a test-only artifact and is not part of
+the shipped release archives.
 
 No secrets, telemetry or third-party runtime services are included in this repository.

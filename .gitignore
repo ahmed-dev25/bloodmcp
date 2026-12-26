@@ -20,8 +20,9 @@ PROGRESS.local.*
 
 # --- Blood / build artifacts ---
 .blood/
-dist/
-bin/
+/dist/
+/bin/
+/release/
 *.o
 *.a
 *.so

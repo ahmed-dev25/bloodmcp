@@ -2,7 +2,7 @@
   {
     "tool": "git_status",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp"
+      "repo_path": "/data/tmp/bm-git-k753wbq6"
     },
     "match": true,
     "blood": {
@@ -17,7 +17,7 @@
   {
     "tool": "git_diff_unstaged",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp"
+      "repo_path": "/data/tmp/bm-git-k753wbq6"
     },
     "match": true,
     "blood": {
@@ -32,7 +32,7 @@
   {
     "tool": "git_diff_staged",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp"
+      "repo_path": "/data/tmp/bm-git-k753wbq6"
     },
     "match": true,
     "blood": {
@@ -47,7 +47,7 @@
   {
     "tool": "git_diff_summary",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp",
+      "repo_path": "/data/tmp/bm-git-k753wbq6",
       "scope": "unstaged"
     },
     "match": true,
@@ -63,23 +63,23 @@
   {
     "tool": "git_log",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp",
+      "repo_path": "/data/tmp/bm-git-k753wbq6",
       "max_count": 1
     },
     "match": true,
     "blood": {
       "isError": false,
-      "text": "Commit history:\nCommit: 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t\nDate: 2026-12-26 11:42:15+00:00\nMessage: init"
+      "text": "Commit history:\nCommit: 57e9ef18e09f6ff340951237873c520d9f0559d8\nAuthor: t\nDate: 2026-12-26 12:40:43+00:00\nMessage: init"
     },
     "official": {
       "isError": false,
-      "text": "Commit history:\nCommit: 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t\nDate: 2026-12-26 11:42:15+00:00\nMessage: init"
+      "text": "Commit history:\nCommit: 57e9ef18e09f6ff340951237873c520d9f0559d8\nAuthor: t\nDate: 2026-12-26 12:40:43+00:00\nMessage: init"
     }
   },
   {
     "tool": "git_branch",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp",
+      "repo_path": "/data/tmp/bm-git-k753wbq6",
       "branch_type": "local"
     },
     "match": true,
@@ -95,23 +95,23 @@
   {
     "tool": "git_show",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp",
+      "repo_path": "/data/tmp/bm-git-k753wbq6",
       "revision": "HEAD"
     },
     "match": true,
     "blood": {
       "isError": false,
-      "text": "commit 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t <t@t>\nDate:   2026-12-26 11:42:15 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
+      "text": "commit 57e9ef18e09f6ff340951237873c520d9f0559d8\nAuthor: t <t@t>\nDate:   2026-12-26 12:40:43 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
     },
     "official": {
       "isError": false,
-      "text": "commit 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t <t@t>\nDate:   2026-12-26 11:42:15 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
+      "text": "commit 57e9ef18e09f6ff340951237873c520d9f0559d8\nAuthor: t <t@t>\nDate:   2026-12-26 12:40:43 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
     }
   },
   {
     "tool": "git_remote",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp"
+      "repo_path": "/data/tmp/bm-git-k753wbq6"
     },
     "match": true,
     "blood": {
@@ -126,7 +126,7 @@
   {
     "tool": "git_add",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "repo_path": "/data/tmp/bm-git-k753wbq6/mut_a",
       "files": [
         "a.txt"
       ]
@@ -144,7 +144,7 @@
   {
     "tool": "git_diff_staged",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a"
+      "repo_path": "/data/tmp/bm-git-k753wbq6/mut_a"
     },
     "match": true,
     "blood": {
@@ -159,7 +159,7 @@
   {
     "tool": "git_commit",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "repo_path": "/data/tmp/bm-git-k753wbq6/mut_a",
       "message": "second"
     },
     "match": true,
@@ -175,7 +175,7 @@
   {
     "tool": "git_create_branch",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "repo_path": "/data/tmp/bm-git-k753wbq6/mut_a",
       "branch_name": "feature"
     },
     "match": true,
@@ -191,7 +191,7 @@
   {
     "tool": "git_checkout",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "repo_path": "/data/tmp/bm-git-k753wbq6/mut_a",
       "branch_name": "feature"
     },
     "match": true,
@@ -207,7 +207,7 @@
   {
     "tool": "git_status",
     "args": {
-      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a"
+      "repo_path": "/data/tmp/bm-git-k753wbq6/mut_a"
     },
     "match": true,
     "blood": {
