@@ -2,15 +2,15 @@
   "date": "2026-12-26",
   "machine": "InstaBox free sandbox: 4 vCPU, 8 GiB RAM, x86-64, Debian 13",
   "toolchain": "blood 0.0.23, Clang 19, Node 24.24.0",
-  "binary": "dist/bloodmcp (all core servers; dist/bloodmcp-fetch is a separate beta binary)",
+  "binary": "dist/bloodmcp (all core servers + pin + supervise; 1,695,672 bytes; dist/bloodmcp-fetch is a separate beta binary)",
   "command": "python3 bench/mcp_bench.py --binary /data/bloodmcp/dist/bloodmcp --compare --rounds 10",
   "workload": "initialize + tools/list + 6 tool calls (write, read, list, info, edit, delete); median of 10 runs",
   "rounds": 10,
   "results": [
     {
       "label": "bloodmcp",
-      "cold_start_ms": 0.8,
-      "cold_start_min_ms": 0.5,
+      "cold_start_ms": 1.1,
+      "cold_start_min_ms": 0.6,
       "peak_rss_mib": 3.2,
       "protocol_version": "2025-11-25",
       "tools_called": 6
@@ -18,8 +18,8 @@
     {
       "label": "official-node",
       "version": "@modelcontextprotocol/server-filesystem@2.6.0",
-      "cold_start_ms": 422.0,
-      "cold_start_min_ms": 389.8,
+      "cold_start_ms": 430.3,
+      "cold_start_min_ms": 405.6,
       "peak_rss_mib": 100.8,
       "protocol_version": "2025-11-25",
       "tools_called": 6
@@ -27,15 +27,15 @@
     {
       "label": "rust-mcp-filesystem",
       "version": "0.5.1",
-      "cold_start_ms": 36.9,
-      "cold_start_min_ms": 31.0,
+      "cold_start_ms": 29.3,
+      "cold_start_min_ms": 25.9,
       "peak_rss_mib": 52.9,
       "protocol_version": "2025-11-25",
       "tools_called": 6
     }
   ],
   "unit_tests": {
-    "core": "42 passing (blood test)",
+    "core": "55 passing (blood test)",
     "fetch": "4 passing (blood test)"
   },
   "parity": {
@@ -44,17 +44,18 @@
     "sequential-thinking": "3/3 (bench/results/parity_thinking.json)",
     "time": "9/9 (bench/results/parity_time.json) incl. DST fall-back ambiguity and spring-forward gap",
     "git": "14/14 (bench/results/parity_git.json) incl. 6 mutation tools",
-    "fetch": "beta: example.com fetched and cleaned (script/style stripped); private addresses refused; 4 unit tests"
+    "fetch": "beta: example.com fetched and cleaned (script/style stripped); private addresses refused; 4 unit tests",
+    "supervise": "44-check e2e demo (tests/supervise_demo.py): prefixed tools, lazy spawn, reuse, idle stop, cache, pin drift blocking, maxMemoryMB recycling, config validation"
   },
   "pinning": {
     "command": "bloodmcp pin --pins pins.json --tools tools.json [--approve]",
-    "demo": "9 memory tools pinned; tampered description reported as CHANGED (description changed) with exit 1"
+    "demo": "10 supervisor tools pinned; tampered description reported as CHANGED (description changed) with exit 1; supervisor blocks the drifted server"
   },
   "conformance": {
     "kit": "@modelcontextprotocol/conformance@0.1.16",
     "transport": "stdio via tests/conformance_bridge.py",
     "spec_version": "2025-11-25",
     "applicable_scenarios_passed": ["server-initialize", "ping", "tools-list", "dns-rebinding-protection"],
-    "note": "The other 26 active scenarios require the conformance kit's fixture tools (test_simple_text, resources, prompts, completion, elicitation), which a filesystem-only server does not implement; they are not applicable."
+    "note": "The other 26 active scenarios require the conformance kit's fixture tools (test_simple_text, resources, prompts, completion, elicitation), which a filesystem-only server does not implement; they are not applicable. A full fixture binary is not implemented because first-party pkg/mcp v0.0.23 has no server->client request helpers or log notifications."
   }
 }

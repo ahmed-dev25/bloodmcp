@@ -2,19 +2,20 @@
 
 **The six official MCP reference servers, in one tiny native binary.**
 
-Status: **all six servers implemented + tool-definition pinning** (five servers and `pin` in the core binary; `fetch` in a separate beta binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
+Status: **all six servers implemented + tool-definition pinning + lazy supervisor proxy** (five servers, `pin` and `supervise` in the core binary; `fetch` in a separate beta binary). See [docs/SERVERS.md](docs/SERVERS.md) and [docs/PLAN.md](docs/PLAN.md).
 
 | 4 vCPU / 8 GiB Linux, median of 10 runs | Cold start | Peak RSS |
 |---|---:|---:|
-| **bloodmcp** (Blood 0.0.23) | **0.8 ms** | **3.2 MiB** |
-| `rust-mcp-filesystem` 0.5.1 | 36.9 ms | 52.9 MiB |
-| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 422.0 ms | 100.8 MiB |
+| **bloodmcp** (Blood 0.0.23) | **1.1 ms** | **3.2 MiB** |
+| `rust-mcp-filesystem` 0.5.1 | 29.3 ms | 52.9 MiB |
+| Official `@modelcontextprotocol/server-filesystem` 2.6.0 (Node 24) | 430.3 ms | 100.8 MiB |
 
-Differential parity vs official servers: filesystem 19/19 · memory 11/11 · sequential-thinking 3/3 · time 9/9 · git 14/14. Unit tests: 42 (core) + 4 (fetch). Raw results and benchmark data in [bench/results/](bench/results/).
+Differential parity vs official servers: filesystem 19/19 · memory 11/11 · sequential-thinking 3/3 · time 9/9 · git 14/14. Unit tests: 55 (core) + 4 (fetch); 44-check supervisor e2e demo. Raw results and benchmark data in [bench/results/](bench/results/).
 
 ```sh
 bloodmcp pin --pins bloodmcp.pins.json --tools tools.json --approve  # freeze approved tool definitions
 bloodmcp pin --pins bloodmcp.pins.json --tools tools.json            # detect changed/added/removed tools
+bloodmcp supervise --config supervisor.json [--pins bloodmcp.pins.json] [--cache tools-cache.json]
 ```
 
 ## The problem

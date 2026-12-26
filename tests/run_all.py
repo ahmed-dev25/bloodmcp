@@ -12,6 +12,7 @@ SUITES = [
     ("sequential-thinking", "tests/parity_thinking.py"),
     ("time", "tests/parity_time.py"),
     ("git", "tests/parity_git.py"),
+    ("supervise", "tests/supervise_demo.py"),
 ]
 
 def main():

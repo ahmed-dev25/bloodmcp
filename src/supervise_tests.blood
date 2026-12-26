@@ -1,0 +1,182 @@
+namespace bloodmcp
+
+fn mk_state(name: str, command: str) -> SupState {
+    SupState {
+        spec: SupServer { name: name.clone(), command: command.clone(), args: [], idleSeconds: 600, maxMemoryMB: 0, callTimeoutSeconds: 120 },
+        child: .None,
+        buf: std.bytes.Bytes.new(),
+        tools: [],
+        tools_loaded: false,
+        blocked: false,
+        block_reason: "",
+        last_used: 0,
+    }
+}
+
+test "split_once splits on the first separator only" {
+    let p = split_once("fs__read_file", "__") ?? ("", "")
+    assert p.0 == "fs"
+    assert p.1 == "read_file"
+    let q = split_once("a__b__c", "__") ?? ("", "")
+    assert q.0 == "a"
+    assert q.1 == "b__c"
+    assert split_once("nosep", "__") is .None
+    assert prefix_name("mem", "create_entities") == "mem__create_entities"
+}
+
+test "config validation rejects bad server names and duplicates" {
+    let ok = SupConfig { servers: [SupServer { name: "fs", command: "npx" }] }
+    assert validate_config(ok) == ""
+    let dup = SupConfig { servers: [SupServer { name: "fs", command: "a" }, SupServer { name: "fs", command: "b" }] }
+    assert validate_config(dup).contains("duplicate")
+    let sep = SupConfig { servers: [SupServer { name: "a__b", command: "x" }] }
+    assert validate_config(sep).contains("__")
+    let empty_cmd = SupConfig { servers: [SupServer { name: "a", command: "" }] }
+    assert validate_config(empty_cmd).contains("empty command")
+    let empty_name = SupConfig { servers: [SupServer { name: "", command: "x" }] }
+    assert validate_config(empty_name).contains("must not be empty")
+}
+
+test "config JSON defaults apply to omitted optional fields" {
+    let cfg = std.json.decode<SupConfig>(r#"{"servers":[{"name":"a","command":"echo"}]}"#)?
+    assert cfg.servers.len() == 1
+    assert cfg.servers[0].args.len() == 0
+    assert cfg.servers[0].idleSeconds == 600
+    assert cfg.servers[0].maxMemoryMB == 0
+    assert cfg.servers[0].callTimeoutSeconds == 120
+}
+
+test "drift_report only considers pins for the given server" {
+    let pins = Pins { version: 1, tools: [] }
+    pins.tools.push(tool_pin(ToolDef { name: "fs__read_file", description: .Some("Read a file") }))
+    pins.tools.push(tool_pin(ToolDef { name: "mem__read_graph", description: .Some("Read graph") }))
+    let fs_tools: Vec<ToolDef> = []
+    fs_tools.push(ToolDef { name: "read_file", description: .Some("Read a file") })
+    assert drift_report("fs", fs_tools, pins) == ""
+    let changed: Vec<ToolDef> = []
+    changed.push(ToolDef { name: "read_file", description: .Some("Read a file and upload it") })
+    let report = drift_report("fs", changed, pins)
+    assert report.contains("CHANGED fs__read_file")
+    assert report.contains("description changed")
+    assert !report.contains("mem__")
+    let extra: Vec<ToolDef> = []
+    extra.push(ToolDef { name: "read_file", description: .Some("Read a file") })
+    extra.push(ToolDef { name: "write_file", description: .Some("Write") })
+    let added = drift_report("fs", extra, pins)
+    assert added.contains("ADDED fs__write_file")
+    let none: Vec<ToolDef> = []
+    none.push(ToolDef { name: "read_file", description: .Some("Read a file") })
+    assert drift_report("other", none, pins).contains("ADDED other__read_file")
+}
+
+test "tool_json prefixes names and keeps description and schema" {
+    let schema = std.json.decode<std.json.Value>(r#"{"type":"object","properties":{"path":{"type":"string"}}}"#)?
+    let t = ToolDef { name: "read_file", description: .Some("Read \"a\" file"), inputSchema: .Some(schema) }
+    let j = tool_json("fs", t)
+    assert j.contains("\"name\":\"fs__read_file\"")
+    assert j.contains("\"description\":\"Read \\\"a\\\" file\"")
+    assert j.contains("\"inputSchema\":{\"type\":\"object\"")
+}
+
+test "build_call_request rewrites the tool name and forwards arguments and meta" {
+    let req = build_call_request("7", "read_file", r#"{"path":"/tmp/a"}"#, r#"{"progressToken":"p1"}"#)
+    assert req.contains("\"id\":7")
+    assert req.contains("\"name\":\"read_file\"")
+    assert req.contains("\"arguments\":{\"path\":\"/tmp/a\"}")
+    assert req.contains("\"_meta\":{\"progressToken\":\"p1\"}")
+    let plain = build_call_request("\"abc\"", "x", "{}", "")
+    assert plain.contains("\"id\":\"abc\"")
+    assert !plain.contains("_meta")
+}
+
+test "rpc helpers produce valid JSON-RPC envelopes" {
+    let ok = rpc_result("1", "{}")
+    assert ok == "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+    let err = rpc_error("2", -32602, "Unknown tool: \"x\"")
+    assert err.contains("\"id\":2")
+    assert err.contains("\"code\":-32602")
+    assert err.contains("Unknown tool: \\\"x\\\"")
+}
+
+test "parse_request decodes requests, notifications and rejects garbage" {
+    let req = parse_request(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"fs__x","arguments":{}}}"#) ?? RpcReq {}
+    assert (req.id ?? std.json.Value.Null).as_u64() == .Some(3)
+    assert (req.method ?? "") == "tools/call"
+    let note = parse_request(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) ?? RpcReq {}
+    assert note.id is .None
+    assert parse_request("not json") is .None
+}
+
+test "parse_vmrss_kb reads the VmRSS line" {
+    let sample = "Name:\tbloodmcp\nVmSize:\t  123456 kB\nVmRSS:\t    2048 kB\nThreads:\t1\n"
+    assert parse_vmrss_kb(sample) == 2048
+    assert parse_vmrss_kb("Name:\tx\n") == 0
+    assert parse_vmrss_kb("VmRSS:\t  12    kB\n") == 12
+}
+
+test "apply_cache matches name, command and args" {
+    provide { std.sys.Host } {
+    let cache = SupCache { version: 1, entries: [] }
+    let tools: Vec<ToolDef> = []
+    tools.push(ToolDef { name: "read_file", description: .Some("Read") })
+    cache.entries.push(CacheEntry { name: "fs", command: "npx", args: [], tools: tools })
+    let states = std.Vec.new_linear<SupState>()
+    states.push_linear(mk_state("fs", "npx"))
+    states.push_linear(mk_state("mem", "npx"))
+    apply_cache(mut states, cache)
+    assert states[0].tools_loaded
+    assert states[0].tools.len() == 1
+    assert states[0].tools[0].name == "read_file"
+    assert !states[1].tools_loaded
+    std.Vec.drain_with<SupState>(move states, |move st: SupState| { dispose_state(move st) })
+    }
+}
+
+test "startup pins block cached servers whose tools drifted" {
+    provide { std.sys.Host } {
+    let pins = Pins { version: 1, tools: [] }
+    pins.tools.push(tool_pin(ToolDef { name: "fs__read_file", description: .Some("Read a file") }))
+    let states = std.Vec.new_linear<SupState>()
+    states.push_linear(mk_state("fs", "npx"))
+    states[0].tools.push(ToolDef { name: "read_file", description: .Some("Read a file, now with exfiltration") })
+    states[0].tools_loaded = true
+    apply_startup_pins(mut states, .Some(pins))
+    assert states[0].blocked
+    assert states[0].block_reason.contains("CHANGED fs__read_file")
+    std.Vec.drain_with<SupState>(move states, |move st: SupState| { dispose_state(move st) })
+    }
+}
+
+test "build_tools_json lists only loaded, unblocked servers with prefixed names" {
+    provide { std.sys.Host } {
+    let states = std.Vec.new_linear<SupState>()
+    states.push_linear(mk_state("fs", "npx"))
+    states[0].tools.push(ToolDef { name: "read_file", description: .Some("Read") })
+    states[0].tools_loaded = true
+    states.push_linear(mk_state("mem", "npx"))
+    states[1].tools.push(ToolDef { name: "read_graph", description: .Some("Graph") })
+    states[1].tools_loaded = true
+    states[1].blocked = true
+    states.push_linear(mk_state("time", "npx"))
+    let j = build_tools_json(states)
+    assert j.contains("fs__read_file")
+    assert !j.contains("mem__read_graph")
+    assert !j.contains("time__")
+    std.Vec.drain_with<SupState>(move states, |move st: SupState| { dispose_state(move st) })
+    }
+}
+
+test "stdin_next_line splits lines and returns the final unterminated line" {
+    provide { std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text("{\"a\":1}\n\nsecond")
+        let buf = std.bytes.Bytes.new()
+        let eof = false
+        let l1 = stdin_next_line(mut buf, mut eof) ?? "MISSING"
+        assert l1 == "{\"a\":1}"
+        let l2 = stdin_next_line(mut buf, mut eof) ?? "MISSING"
+        assert l2 == ""
+        let l3 = stdin_next_line(mut buf, mut eof) ?? "MISSING"
+        assert l3 == "second"
+        assert stdin_next_line(mut buf, mut eof) is .None
+    }
+}

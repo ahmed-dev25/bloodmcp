@@ -1,0 +1,757 @@
+namespace bloodmcp
+
+@derive(std.Json)
+pub struct SupServer {
+    pub name: str,
+    pub command: str,
+    pub args: Vec<str> = [],
+    pub idleSeconds: u64 = 600,
+    pub maxMemoryMB: u64 = 0,
+    pub callTimeoutSeconds: u64 = 120,
+}
+
+@derive(std.Json)
+pub struct SupConfig {
+    pub servers: Vec<SupServer>,
+}
+
+@derive(std.Json)
+pub struct CacheEntry {
+    pub name: str,
+    pub command: str,
+    pub args: Vec<str>,
+    pub tools: Vec<ToolDef>,
+}
+
+@derive(std.Json)
+pub struct SupCache {
+    pub version: u64 = 1,
+    pub entries: Vec<CacheEntry>,
+}
+
+@derive(std.Json)
+pub struct RpcReq {
+    pub jsonrpc: Option<str> = .None,
+    pub id: Option<std.json.Value> = .None,
+    pub method: Option<str> = .None,
+    pub params: Option<std.json.Value> = .None,
+}
+
+pub struct SupState {
+    pub spec: SupServer,
+    pub child: Option<std.sys.IoChild>,
+    pub buf: std.bytes.Bytes,
+    pub tools: Vec<ToolDef>,
+    pub tools_loaded: bool,
+    pub blocked: bool,
+    pub block_reason: str,
+    pub last_used: u64,
+}
+
+pub struct Sup {
+    pub states: Vec<SupState>,
+    pub cache_path: str,
+    pub cache_on: bool,
+}
+
+const INIT_RESULT: str = r#"{"protocolVersion":"2025-11-25","capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"bloodmcp-supervisor","version":"0.0.1"},"instructions":"Tools from configured upstream MCP servers are exposed as <server>__<tool>. Children start lazily and stop when idle."}"#
+
+fn s_arg(argv: Vec<str>, flag: str) -> Option<str> {
+    let i: u64 = 0
+    while i + 1 < argv.len() {
+        if argv[i] == flag { return .Some(argv[i + 1].clone()) }
+        i += 1
+    }
+    .None
+}
+
+pub fn split_once(s: str, sep: str) -> Option<(str, str)> {
+    let at = s.find(sep) ?? return .None
+    .Some((s[0..at].clone(), s[at + sep.len()..].clone()))
+}
+
+pub fn prefix_name(server: str, tool: str) -> str {
+    "${server}__${tool}"
+}
+
+/// Validates the supervisor config; returns an error message or "".
+pub fn validate_config(cfg: SupConfig) -> str {
+    let seen: Vec<str> = []
+    for s in cfg.servers {
+        if s.name == "" { return "server name must not be empty" }
+        if s.command == "" { return "server '${s.name}' has an empty command" }
+        if s.name.contains("__") { return "server name '${s.name}' must not contain '__'" }
+        if s.name.contains(" ") { return "server name '${s.name}' must not contain spaces" }
+        if s.name.contains("/") { return "server name '${s.name}' must not contain '/'" }
+        for prev in seen {
+            if prev == s.name { return "duplicate server name '${s.name}'" }
+        }
+        seen.push(s.name.clone())
+    }
+    "".clone()
+}
+
+fn rpc_result(id_json: str, result_json: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id_json},\"result\":${result_json}}"
+}
+
+pub fn rpc_error(id_json: str, code: i64, message: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":${id_json},\"error\":{\"code\":${code},\"message\":${std.json.encode(message)}}}"
+}
+
+// ---------- pin helpers ----------
+
+fn pins_for(pins: Pins, server: str) -> Pins {
+    let prefix = "${server}__"
+    let out: Vec<PinEntry> = []
+    for p in pins.tools {
+        if p.name.starts_with(prefix) {
+            out.push(PinEntry {
+                name: p.name.clone(),
+                hash: p.hash.clone(),
+                description_hash: p.description_hash.clone(),
+                schema_hash: p.schema_hash.clone(),
+            })
+        }
+    }
+    Pins { version: pins.version, tools: out }
+}
+
+fn prefixed_tools(server: str, tools: Vec<ToolDef>) -> Vec<ToolDef> {
+    let out: Vec<ToolDef> = []
+    for t in tools {
+        out.push(ToolDef {
+            name: prefix_name(server, t.name.clone()),
+            description: t.description.clone(),
+            inputSchema: t.inputSchema.clone(),
+        })
+    }
+    out
+}
+
+/// Compares one server's tools against only that server's pins (`<server>__*`).
+/// Returns "" when everything matches, otherwise a human-readable drift summary.
+pub fn drift_report(server: str, tools: Vec<ToolDef>, pins: Pins) -> str {
+    let sub = pins_for(pins, server)
+    let r = pin_check(sub, prefixed_tools(server, tools))
+    let parts: Vec<str> = []
+    for c in r.changed { parts.push("CHANGED ${c}") }
+    for a in r.added { parts.push("ADDED ${a}") }
+    for rm in r.removed { parts.push("REMOVED ${rm}") }
+    std.text.join(parts, "; ")
+}
+
+// ---------- tool JSON ----------
+
+pub fn tool_json(server: str, t: ToolDef) -> str {
+    let desc = match t.description {
+        .Some(d) => std.json.encode(d.clone()),
+        .None => "\"\"".clone(),
+    }
+    let schema = match t.inputSchema {
+        .Some(v) => std.json.encode(v.clone()),
+        .None => "{\"type\":\"object\",\"properties\":{}}".clone(),
+    }
+    "{\"name\":${std.json.encode(prefix_name(server, t.name.clone()))},\"description\":${desc},\"inputSchema\":${schema}}"
+}
+
+pub fn build_tools_json(states: Vec<SupState>) -> str {
+    let parts: Vec<str> = []
+    for st in states {
+        if st.tools_loaded && !st.blocked {
+            for t in st.tools {
+                parts.push(tool_json(st.spec.name, t))
+            }
+        }
+    }
+    "{\"tools\":[${std.text.join(parts, ",")}]}"
+}
+
+pub fn build_call_request(id_json: str, tool: str, args_json: str, meta_json: str) -> str {
+    let meta = if meta_json == "" { "".clone() } else { ",\"_meta\":${meta_json}".clone() }
+    "{\"jsonrpc\":\"2.0\",\"id\":${id_json},\"method\":\"tools/call\",\"params\":{\"name\":${std.json.encode(tool)},\"arguments\":${args_json}${meta}}}"
+}
+
+fn copy_tool(t: ToolDef) -> ToolDef {
+    ToolDef {
+        name: t.name.clone(),
+        description: t.description.clone(),
+        inputSchema: t.inputSchema.clone(),
+    }
+}
+
+fn copy_tools(tools: Vec<ToolDef>) -> Vec<ToolDef> {
+    let out: Vec<ToolDef> = []
+    for t in tools { out.push(copy_tool(t)) }
+    out
+}
+
+// ---------- stdin framing ----------
+
+pub fn stdin_next_line(mut pending: std.bytes.Bytes, mut eof: bool) -> Option<str> needs { std.sys.Stdio } {
+    loop {
+        let view = pending.view_of()
+        let at = std.bytes.find_byte2(view, 0, view.len(), '\n', '\n')
+        if at < view.len() {
+            let lb = std.bytes.Bytes.new()
+            lb.push_bytes(pending.view_range(0, at))
+            let line = lb.into_str_lossy()
+            pending.consume(at + 1)
+            return .Some(line.trim().clone())
+        }
+        if eof {
+            if pending.len() == 0 { return .None }
+            let rb = std.bytes.Bytes.new()
+            rb.push_bytes(pending.view_of())
+            let rest = rb.into_str_lossy()
+            pending.consume(pending.len())
+            return .Some(rest.trim().clone())
+        }
+        let n = std.sys.Stdio.read_in_max(mut pending, 65_536) catch { std.sys.IoError { .. } => 0 }
+        if n == 0 { eof = true }
+    }
+}
+
+fn write_line(line: str) -> bool needs { std.sys.Stdio } {
+    let payload = "${line}\n"
+    let bytes = std.bytes.of_str(payload)
+    try {
+        std.sys.Stdio.write_out_no_sigpipe(bytes.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+// ---------- child process plumbing ----------
+
+fn child_start(spec: SupServer) -> Option<std.sys.IoChild> needs { std.sys.Process } {
+    let cmd = std.sys.command(spec.command.clone())
+    cmd.args = spec.args.clone()
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) ?? return .None
+    .Some(child)
+}
+
+fn child_send(mut child: std.sys.IoChild, line: str) -> bool {
+    let payload = "${line}\n"
+    let bytes = std.bytes.of_str(payload)
+    try {
+        child.write_all(bytes.view_of())?
+        true
+    } catch {
+        std.sys.IoError { .. } => false
+    }
+}
+
+/// Waits for the child's JSON-RPC response whose encoded id equals `id_json`.
+/// Notifications from the child are relayed to the parent; server->client requests from the
+/// child are declined with -32601 (the supervisor does not forward sampling/elicitation).
+/// Returns the raw response line, or None on timeout or child EOF.
+fn child_await(mut child: std.sys.IoChild, mut buf: std.bytes.Bytes, id_json: str, timeout_ms: u64) -> Option<str> needs { std.sys.Clock, std.sys.Stdio } {
+    let deadline = std.sys.Clock.now() + timeout_ms * 1_000_000u64
+    loop {
+        let view = buf.view_of()
+        let at = std.bytes.find_byte2(view, 0, view.len(), '\n', '\n')
+        if at < view.len() {
+            let lb = std.bytes.Bytes.new()
+            lb.push_bytes(buf.view_range(0, at))
+            let line = lb.into_str_lossy().trim().clone()
+            buf.consume(at + 1)
+            if line != "" {
+                let parsed = std.json.Value.parse(line.clone()) ?? std.json.Value.Null
+                match parsed.get_view("id") {
+                    .Some(idv) => {
+                        let got_id = std.json.encode(idv.clone())
+                        if got_id == id_json {
+                            return .Some(line)
+                        }
+                        match parsed.get_view("method") {
+                            .Some(mv) => {
+                                let method = (mv.as_str() ?? "").clone()
+                                let reply = rpc_error(got_id, -32601, "Method not supported by bloodmcp supervisor: ${method}")
+                                let _ = child_send(mut child, reply)
+                            },
+                            .None => (),
+                        }
+                    },
+                    .None => {
+                        if parsed.get_view("method").is_some() {
+                            let _ = write_line(line.clone())
+                        }
+                    },
+                }
+            }
+            continue
+        }
+        if std.sys.Clock.now() >= deadline { return .None }
+        let chunk = std.bytes.Bytes.new()
+        let got = try {
+            child.read_stdout_within(mut chunk, 50_000_000u64)?
+        } catch {
+            std.sys.IoError { kind, .. } => if kind is .TimedOut { 1u64 } else { 0u64 }
+        }
+        if chunk.len() > 0 {
+            buf.push_bytes(chunk.view_of())
+        } else if got == 0 {
+            // EOF or hard pipe error: child is gone.
+            return .None
+        }
+    }
+}
+
+fn child_initialize(mut child: std.sys.IoChild, mut buf: std.bytes.Bytes) -> bool needs { std.sys.Clock, std.sys.Stdio } {
+    let init = r#"{"jsonrpc":"2.0","id":"__sup_init","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"bloodmcp-supervisor","version":"0.0.1"}}}"#
+    if !child_send(mut child, init) { return false }
+    match child_await(mut child, mut buf, "\"__sup_init\"", 15_000) {
+        .Some(_) => {
+            let _ = child_send(mut child, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
+            true
+        },
+        .None => false,
+    }
+}
+
+fn child_list_tools(mut child: std.sys.IoChild, mut buf: std.bytes.Bytes) -> Option<Vec<ToolDef>> needs { std.sys.Clock, std.sys.Stdio } {
+    let req = r#"{"jsonrpc":"2.0","id":"__sup_list","method":"tools/list","params":{}}"#
+    if !child_send(mut child, req) { return .None }
+    let line = child_await(mut child, mut buf, "\"__sup_list\"", 15_000) ?? return .None
+    let v = std.json.Value.parse(line) ?? return .None
+    let result = v.get_view("result") ?? return .None
+    let tools_v = result.get_view("tools") ?? return .None
+    let out: Vec<ToolDef> = []
+    let i: u64 = 0
+    while i < tools_v.len() {
+        match tools_v.at_view(i) {
+            .Some(tv) => {
+                let name = (tv.get_view("name") ?? std.json.Value.Null).as_str() ?? ""
+                if name != "" {
+                    let desc: Option<str> = match tv.get_view("description") {
+                        .Some(d) => .Some((d.as_str() ?? "").clone()),
+                        .None => .None,
+                    }
+                    let schema: Option<std.json.Value> = match tv.get_view("inputSchema") {
+                        .Some(s) => .Some(s.to_owned()),
+                        .None => .None,
+                    }
+                    out.push(ToolDef { name: name.clone(), description: desc, inputSchema: schema })
+                }
+            },
+            .None => break,
+        }
+        i += 1
+    }
+    .Some(out)
+}
+
+fn put_child(mut st: SupState, move child: std.sys.IoChild) needs { std.sys.Process } {
+    let old = std.mem.replace<Option<std.sys.IoChild>>(mut st.child, .Some(move child))
+    match old {
+        .Some(o) => std.sys.IoChild.abort(move o),
+        .None => (),
+    }
+}
+
+/// Consumes a state, aborting its child if one is still attached.
+fn dispose_state(move st: SupState) needs { std.sys.Process } {
+    let SupState { child, .. } = move st
+    match child {
+        .Some(c) => std.sys.IoChild.abort(move c),
+        .None => (),
+    }
+}
+
+fn stop_child(mut st: SupState) needs { std.sys.Process } {
+    let taken = std.mem.replace<Option<std.sys.IoChild>>(mut st.child, .None)
+    match taken {
+        .Some(c) => std.sys.IoChild.abort(move c),
+        .None => (),
+    }
+}
+
+/// Starts `st`'s child if needed, initializes it, lists its tools, and (when pins are given)
+/// blocks the server on any drift from the approved pins. Leaves the child running on success.
+pub fn spawn_verify(mut st: SupState, pins: Option<Pins>) -> bool needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    if st.blocked { return false }
+    if st.child.is_none() {
+        match child_start(st.spec) {
+            .Some(child) => { put_child(mut st, move child) },
+            .None => { return false },
+        }
+    }
+    let taken = std.mem.replace<Option<std.sys.IoChild>>(mut st.child, .None)
+    let child = match taken {
+        .Some(c) => c,
+        .None => return false,
+    }
+    if !child_initialize(mut child, mut st.buf) {
+        std.sys.IoChild.abort(move child)
+        return false
+    }
+    match child_list_tools(mut child, mut st.buf) {
+        .Some(tools) => {
+            put_child(mut st, move child)
+            st.tools = tools
+            st.tools_loaded = true
+            st.last_used = std.sys.Clock.now()
+            let drift = match pins {
+                .Some(p) => drift_report(st.spec.name, st.tools, p),
+                .None => "".clone(),
+            }
+            if drift != "" {
+                st.blocked = true
+                st.block_reason = "tool definitions drifted from approved pins: ${drift}"
+                stop_child(mut st)
+                false
+            } else {
+                true
+            }
+        },
+        .None => {
+            std.sys.IoChild.abort(move child)
+            false
+        },
+    }
+}
+
+/// Forwards a `tools/call` request to `st`'s running child and waits for its response.
+fn forward(mut st: SupState, id_json: str, req: str) -> Option<str> needs { std.sys.Clock, std.sys.Stdio, std.sys.Process } {
+    let taken = std.mem.replace<Option<std.sys.IoChild>>(mut st.child, .None)
+    let child = match taken {
+        .Some(c) => c,
+        .None => return .None,
+    }
+    if !child_send(mut child, req) {
+        put_child(mut st, move child)
+        return .None
+    }
+    let timeout_s = if st.spec.callTimeoutSeconds == 0 { 120u64 } else { st.spec.callTimeoutSeconds }
+    let resp = child_await(mut child, mut st.buf, id_json, timeout_s * 1_000u64)
+    put_child(mut st, move child)
+    resp
+}
+
+// ---------- memory cap ----------
+
+pub fn parse_vmrss_kb(status_text: str) -> u64 {
+    for line in status_text.lines() {
+        if line.starts_with("VmRSS:") {
+            let t = line[6..].trim().clone()
+            let norm = t.replace("\t", " ")
+            while norm.contains("  ") { norm = norm.replace("  ", " ") }
+            let trimmed = norm.trim().clone()
+            if trimmed == "" { return 0 }
+            let fields = trimmed.split(" ")
+            return std.num.parse_u64(fields[0]) ?? 0
+        }
+    }
+    0
+}
+
+fn rss_kb(pid: u32) -> u64 needs { std.sys.Fs } {
+    let raw = try { std.sys.Fs.read_text("/proc/${pid}/status")? } catch {
+        std.sys.IoError { .. } => return 0
+        std.Malformed { .. } => return 0
+    }
+    parse_vmrss_kb(raw)
+}
+
+fn recycle_if_over_memory(mut st: SupState) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let cap = st.spec.maxMemoryMB
+    if cap == 0 { return }
+    let taken = std.mem.replace<Option<std.sys.IoChild>>(mut st.child, .None)
+    let pid = match taken {
+        .Some(c) => {
+            let p = std.sys.IoChild.pid(c)
+            put_child(mut st, move c)
+            p
+        },
+        .None => return,
+    }
+    let kb = rss_kb(pid)
+    if kb > cap * 1024 {
+        std.sys.Stdio.eprintln("bloodmcp supervise: server '${st.spec.name}' exceeded ${cap} MiB (${kb} KiB), recycling child")
+        stop_child(mut st)
+    }
+}
+
+pub fn idle_stop(mut states: Vec<SupState>, now: u64) needs { std.sys.Process } {
+    for st in mut states {
+        if st.child.is_some() {
+            let idle_ns = st.spec.idleSeconds * 1_000_000_000u64
+            if now > st.last_used && now - st.last_used > idle_ns {
+                stop_child(mut st)
+            }
+        }
+    }
+}
+
+// ---------- cache ----------
+
+fn write_file_quiet(path: str, text: str) needs { std.sys.Fs } {
+    let bytes = std.bytes.of_str(text)
+    let _ = try { std.sys.Fs.write(path, bytes)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn load_cache(path: str, on: bool) -> Option<SupCache> needs { std.sys.Fs } {
+    if !on { return .None }
+    let raw = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => return .None
+        std.Malformed { .. } => return .None
+    }
+    let cache = std.json.decode<SupCache>(raw) ?? return .None
+    .Some(cache)
+}
+
+pub fn apply_cache(mut states: Vec<SupState>, cache: SupCache) {
+    for st in mut states {
+        for e in cache.entries {
+            if e.name == st.spec.name && e.command == st.spec.command && e.args == st.spec.args {
+                st.tools = copy_tools(e.tools)
+                st.tools_loaded = true
+            }
+        }
+    }
+}
+
+pub fn apply_startup_pins(mut states: Vec<SupState>, pins: Option<Pins>) {
+    let p = match pins {
+        .Some(x) => x,
+        .None => return,
+    }
+    for st in mut states {
+        if st.tools_loaded && !st.blocked {
+            let drift = drift_report(st.spec.name, st.tools, p)
+            if drift != "" {
+                st.blocked = true
+                st.block_reason = "tool definitions drifted from approved pins: ${drift}"
+            }
+        }
+    }
+}
+
+fn save_cache(sup: Sup) needs { std.sys.Fs } {
+    if !sup.cache_on { return }
+    let entries: Vec<CacheEntry> = []
+    for st in sup.states {
+        if st.tools_loaded && !st.blocked {
+            entries.push(CacheEntry {
+                name: st.spec.name.clone(),
+                command: st.spec.command.clone(),
+                args: st.spec.args.clone(),
+                tools: copy_tools(st.tools),
+            })
+        }
+    }
+    let cache = SupCache { version: 1, entries }
+    let text = try { std.json.format_pretty(std.json.encode(cache))? } catch { std.json.Bad { .. } => return }
+    write_file_quiet(sup.cache_path, text)
+}
+
+// ---------- request handling ----------
+
+pub fn parse_request(line: str) -> Option<RpcReq> {
+    try {
+        let r = std.json.decode<RpcReq>(line)?
+        .Some(r)
+    } catch {
+        std.json.Bad { .. } => .None
+    }
+}
+
+fn handle_list(mut sup: Sup, pins: Option<Pins>) -> str needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Fs } {
+    for st in mut sup.states {
+        if !st.tools_loaded && !st.blocked {
+            let was_running = st.child.is_some()
+            let ok = spawn_verify(mut st, pins)
+            let spawned_only_to_list = !was_running && st.child.is_some()
+            if spawned_only_to_list {
+                stop_child(mut st)
+            }
+            if !ok && st.blocked {
+                std.sys.Stdio.eprintln("bloodmcp supervise: server '${st.spec.name}' blocked: ${st.block_reason}")
+            }
+        }
+    }
+    save_cache(sup)
+    build_tools_json(sup.states)
+}
+
+fn handle_call(mut sup: Sup, pins: Option<Pins>, id_json: str, params: std.json.Value) -> str needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Fs } {
+    let name = match params.get_view("name") {
+        .Some(v) => (v.as_str() ?? "").clone(),
+        .None => "".clone(),
+    }
+    let parts = match split_once(name.clone(), "__") {
+        .Some(p) => p,
+        .None => return rpc_error(id_json, -32602, "Unknown tool: ${name}"),
+    }
+    let server = parts.0
+    let tool = parts.1
+    let args_json = match params.get_view("arguments") {
+        .Some(a) => std.json.encode(a.clone()),
+        .None => "{}".clone(),
+    }
+    let meta_json = match params.get_view("_meta") {
+        .Some(m) => std.json.encode(m.clone()),
+        .None => "".clone(),
+    }
+    let found = false
+    let reply = "".clone()
+    for st in mut sup.states {
+        if st.spec.name == server && !found {
+            found = true
+            if st.blocked {
+                std.sys.Stdio.eprintln("bloodmcp supervise: server '${server}' blocked: ${st.block_reason}")
+                reply = rpc_error(id_json, -32603, "Upstream server '${server}' is blocked: ${st.block_reason}")
+            } else if !spawn_verify(mut st, pins) {
+                if st.blocked {
+                    std.sys.Stdio.eprintln("bloodmcp supervise: server '${server}' blocked: ${st.block_reason}")
+                    reply = rpc_error(id_json, -32603, "Upstream server '${server}' is blocked: ${st.block_reason}")
+                } else {
+                    reply = rpc_error(id_json, -32603, "Failed to start upstream server '${server}'")
+                }
+            } else {
+                let req = build_call_request(id_json, tool, args_json.clone(), meta_json.clone())
+                match forward(mut st, id_json, req) {
+                    .Some(line) => { reply = line },
+                    .None => {
+                        stop_child(mut st)
+                        reply = rpc_error(id_json, -32603, "Upstream server '${server}' failed while calling ${tool}")
+                    },
+                }
+                st.last_used = std.sys.Clock.now()
+                recycle_if_over_memory(mut st)
+            }
+        }
+    }
+    save_cache(sup)
+    if !found {
+        return rpc_error(id_json, -32602, "Unknown tool: ${name}")
+    }
+    reply
+}
+
+fn handle_request(mut sup: Sup, pins: Option<Pins>, req: RpcReq) -> bool needs { std.sys.Process, std.sys.Clock, std.sys.Stdio, std.sys.Fs } {
+    let idv = match req.id {
+        .Some(v) => v,
+        .None => return true,
+    }
+    let id_json = std.json.encode(idv)
+    let method = (req.method ?? "").clone()
+    let params = req.params ?? std.json.Value.Null
+    let out = if method == "initialize" {
+        rpc_result(id_json, INIT_RESULT)
+    } else if method == "ping" {
+        rpc_result(id_json, "{}")
+    } else if method == "tools/list" {
+        let result = handle_list(mut sup, pins)
+        rpc_result(id_json, result)
+    } else if method == "tools/call" {
+        handle_call(mut sup, pins, id_json, params)
+    } else {
+        rpc_error(id_json, -32601, "Method not found: ${method}")
+    }
+    write_line(out)
+}
+
+pub fn serve_supervise() -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Clock } {
+    try {
+        let argv = std.os.args()
+        let config_path = s_arg(argv, "--config") ?? ""
+        if config_path == "" {
+            std.sys.Stdio.eprintln("usage: bloodmcp supervise --config cfg.json [--pins pins.json] [--cache cache.json]")
+            return 2
+        }
+        let cfg_raw = std.sys.Fs.read_text(config_path)?
+        let cfg = try { std.json.decode<SupConfig>(cfg_raw)? } catch { std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("supervise: invalid config JSON: ${config_path}")
+            return 2
+        } }
+        let cfg_err = validate_config(cfg)
+        if cfg_err != "" {
+            std.sys.Stdio.eprintln("supervise: ${cfg_err}")
+            return 2
+        }
+        let pins_path = s_arg(argv, "--pins") ?? ""
+        let pins: Option<Pins> = if pins_path == "" { .None } else {
+            let raw = try { std.sys.Fs.read_text(pins_path)? } catch {
+                std.sys.IoError { .. } => {
+                    std.sys.Stdio.eprintln("supervise: cannot read pins file: ${pins_path}")
+                    return 2
+                }
+                std.Malformed { .. } => {
+                    std.sys.Stdio.eprintln("supervise: cannot read pins file: ${pins_path}")
+                    return 2
+                }
+            }
+            let decoded = try { std.json.decode<Pins>(raw)? } catch { std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("supervise: invalid pins JSON: ${pins_path}")
+                return 2
+            } }
+            .Some(decoded)
+        }
+        let cache_path = s_arg(argv, "--cache") ?? ""
+        let cache_on = cache_path != ""
+        let cache = load_cache(cache_path, cache_on)
+        let states = std.Vec.new_linear<SupState>()
+        for s in cfg.servers {
+            states.push_linear(SupState {
+                spec: SupServer {
+                    name: s.name.clone(),
+                    command: s.command.clone(),
+                    args: s.args.clone(),
+                    idleSeconds: s.idleSeconds,
+                    maxMemoryMB: s.maxMemoryMB,
+                    callTimeoutSeconds: s.callTimeoutSeconds,
+                },
+                child: .None,
+                buf: std.bytes.Bytes.new(),
+                tools: [],
+                tools_loaded: false,
+                blocked: false,
+                block_reason: "".clone(),
+                last_used: 0,
+            })
+        }
+        match cache {
+            .Some(c) => { apply_cache(mut states, c) },
+            .None => (),
+        }
+        apply_startup_pins(mut states, pins)
+        for st in states {
+            if st.blocked {
+                std.sys.Stdio.eprintln("bloodmcp supervise: server '${st.spec.name}' blocked: ${st.block_reason}")
+            }
+        }
+        let sup = Sup { states: states, cache_path: cache_path.clone(), cache_on: cache_on }
+        let in_buf = std.bytes.Bytes.new()
+        let eof = false
+        let running = true
+        while running && !eof {
+            match stdin_next_line(mut in_buf, mut eof) {
+                .None => break,
+                .Some(line) => {
+                    if line != "" {
+                        match parse_request(line) {
+                            .None => {
+                                if !write_line(rpc_error("null", -32700, "Parse error")) { break }
+                            },
+                            .Some(req) => {
+                                idle_stop(mut sup.states, std.sys.Clock.now())
+                                if !handle_request(mut sup, pins, req) { break }
+                            },
+                        }
+                    }
+                },
+            }
+        }
+        for st in mut sup.states { stop_child(mut st) }
+        save_cache(sup)
+        let Sup { states: owned_states, cache_path: _cp, cache_on: _co } = move sup
+        std.Vec.drain_with<SupState>(move owned_states, |move st: SupState| { dispose_state(move st) })
+        0
+    } catch {
+        std.sys.IoError { .. } => { std.sys.Stdio.eprintln("supervise: io error"); 1 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("supervise: malformed input"); 1 }
+    }
+}

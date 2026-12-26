@@ -32,7 +32,8 @@ pub fn main() -> u8 {
         if sub == "time" { return serve_time() }
         if sub == "git" { return serve_git() }
         if sub == "pin" { return serve_pin() }
-        std.sys.Stdio.eprintln("usage: bloodmcp <filesystem|memory|sequential-thinking|time|git> [args...]")
+        if sub == "supervise" { return serve_supervise() }
+        std.sys.Stdio.eprintln("usage: bloodmcp <filesystem|memory|sequential-thinking|time|git|pin|supervise> [args...]")
         1
     }
 }

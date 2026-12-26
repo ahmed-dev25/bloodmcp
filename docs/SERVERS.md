@@ -2,7 +2,8 @@
 
 Core binary `dist/bloodmcp` contains five servers; `dist/bloodmcp-fetch` is a separate beta
 package so the core binary has **no `.Net` capability**. The same binary also provides
-`bloodmcp pin` (tool-definition pinning / drift detection).
+`bloodmcp pin` (tool-definition pinning / drift detection) and `bloodmcp supervise` (a lazy
+supervisor proxy for third-party MCP servers).
 
 | Subcommand | Official package | Tools | Status | Differential parity |
 |---|---|---:|---|---|
@@ -13,6 +14,7 @@ package so the core binary has **no `.Net` capability**. The same binary also pr
 | `git` | `mcp-server-git` (PyPI) | 15 | done | 14/14 (incl. mutations) |
 | `fetch` (separate binary) | `mcp-server-fetch` (PyPI) | 1 | **beta** | smoke + 4 unit tests |
 | `pin` | — | CLI | done | 5 unit tests + live tamper demo |
+| `supervise` | — | proxy | done | 12 unit tests + 44-check e2e demo |
 
 Run everything with `python3 tests/run_all.py --binary dist/bloodmcp [--bench]`.
 
@@ -50,6 +52,49 @@ bloodmcp pin --pins bloodmcp.pins.json --tools tools.json             # check fo
 Hashes each tool's name + description + input schema with BLAKE3 and reports
 `CHANGED <name> (description changed | input schema changed | both)`, `ADDED`, `REMOVED`.
 
+## What `supervise` does
+
+One MCP server in front of many upstream MCP servers, so clients can keep a single entry in
+their config:
+
+```sh
+bloodmcp supervise --config supervisor.json [--pins bloodmcp.pins.json] [--cache tools-cache.json]
+```
+
+```json
+{
+  "servers": [
+    { "name": "fs", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/work"], "idleSeconds": 600, "maxMemoryMB": 256 },
+    { "name": "mem", "command": "bloodmcp", "args": ["memory", "--file", "/home/me/.bloodmcp/memory.jsonl"] }
+  ]
+}
+```
+
+- **Namespacing**: every upstream tool is exposed as `<server>__<tool>`; server names must not
+  contain `__`, spaces or `/`.
+- **Lazy start**: `tools/list` spawns a server only if its tools are not cached, then stops the
+  list-only child again. A child is kept running only after a `tools/call` and reused for later
+  calls (state is shared across calls).
+- **Idle stop**: a running child is stopped once `idleSeconds` (default 600) have passed since
+  its last call. Reaping happens when the next request arrives (the proxy is single-threaded)
+  and on exit.
+- **Cache**: `--cache <file>` stores discovered tool definitions keyed by name + command + args,
+  so a later session's `tools/list` needs no child processes. A cache entry is ignored when the
+  command or args changed.
+- **Pinning**: with `--pins`, each server's prefixed tools are checked against only that
+  server's `<server>__*` entries. Drift (changed/added/removed, or no pins at all for that
+  server) blocks the server: its tools are omitted from `tools/list`, calls return a JSON-RPC
+  error naming the drift, and the reason is printed on stderr. Pins are checked against cached
+  tools at startup and re-checked against live tools on every fresh spawn.
+- **Memory cap**: `maxMemoryMB` (default 0 = off) recycles a child whose `/proc/<pid>/status`
+  VmRSS exceeds the cap after a call; the next call respawns it.
+- **Timeouts**: `callTimeoutSeconds` (default 120) bounds a forwarded `tools/call`; a timeout
+  stops the child and returns an error.
+- **Protocol**: `initialize`, `ping`, `tools/list`, `tools/call` are handled; upstream
+  notifications (e.g. progress) are relayed to the client; upstream server->client requests
+  (sampling, elicitation) are declined with `-32601`; other client methods return `-32601`.
+  The proxy answers protocol version `2025-11-25`.
+
 ## Known deviations / limits
 
 - `fetch` is **beta**: simple HTML-to-text (strips script/style, basic headings/lists), not
@@ -60,8 +105,12 @@ Hashes each tool's name + description + input schema with BLAKE3 and reports
 - `time` timezone default is `UTC` unless `TZ` is set; it does not read `/etc/localtime`.
 - The official conformance kit runs 30 scenarios that exercise the kit's own fixture tools
   (resources, prompts, completion, elicitation); our servers pass the 4 applicable ones
-  (`server-initialize`, `ping`, `tools-list`, `dns-rebinding-protection`).
-- Live supervision of third-party MCP servers (lazy start, sharing, idle stop) is **not yet
-  implemented**; only static pinning is.
+  (`server-initialize`, `ping`, `tools-list`, `dns-rebinding-protection`). A full fixture
+  binary is not implemented: first-party `pkg/mcp` v0.0.23 has no server->client request
+  helpers (sampling/elicitation) or log notifications.
+- `supervise` is single-threaded and synchronous: one in-flight request at a time, idle reaping
+  is lazy (on the next request), and it aggregates tools only (no resources/prompts). It does
+  not forward sampling/elicitation to the client. `maxMemoryMB` reads Linux `/proc` and is a
+  no-op elsewhere.
 
 Raw results live in `bench/results/`.

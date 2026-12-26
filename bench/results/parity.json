@@ -64,7 +64,7 @@
       "content": [
         {
           "type": "text",
-          "text": "hello\nblood\n"
+          "text": "hello\nblood"
         }
       ]
     },
@@ -74,7 +74,7 @@
       "content": [
         {
           "type": "text",
-          "text": "hello\nblood\n"
+          "text": "hello\nblood"
         }
       ]
     }
@@ -203,14 +203,14 @@
         }
       ]
     },
-    "match": false,
+    "match": true,
     "blood": {
       "isError": false,
       "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```",
       "content": [
         {
           "type": "text",
-          "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```"
+          "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```\n"
         }
       ]
     },
@@ -220,7 +220,7 @@
       "content": [
         {
           "type": "text",
-          "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```\n\n"
+          "text": "```diff\nIndex: <ROOT>/a.txt\n===================================================================\n--- <ROOT>/a.txt\toriginal\n+++ <ROOT>/a.txt\tmodified\n@@ -1,3 +1,3 @@\n hello\n-blood\n+rust\n !\n\\ No newline at end of file\n```\n"
         }
       ]
     }
@@ -366,7 +366,7 @@
     "args": {
       "path": "ROOT/a.txt"
     },
-    "match": false,
+    "match": true,
     "blood": {
       "isError": false,
       "text": "size: 12\nisDirectory: false\nisFile: true\npermissions: 664\nhardLinks: 1",
@@ -383,7 +383,7 @@
       "content": [
         {
           "type": "text",
-          "text": "size: 12\ncreated: Sat Dec 26 2026 11:16:50 GMT+0000 (Coordinated Universal Time)\nmodified: Sat Dec 26 2026 11:16:50 GMT+0000 (Coordinated Universal Time)\naccessed: Sat Dec 26 2026 11:16:50 GMT+0000 (Coordinated Universal Time)\nisDirectory: false\nisFile: true\npermissions: 664\nhardLinks: 1"
+          "text": "size: 12\nisDirectory: false\nisFile: true\npermissions: 664\nhardLinks: 1"
         }
       ]
     }

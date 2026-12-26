@@ -46,6 +46,27 @@ args = ["filesystem", "--allow", "/path"]
 { "mcp": { "filesystem": { "type": "local", "command": ["bloodmcp", "filesystem", "--allow", "/path"], "enabled": true } } }
 ```
 
+## Supervisor (one entry for many upstream servers)
+
+`supervisor.json`:
+
+```json
+{
+  "servers": [
+    { "name": "fs", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path"], "idleSeconds": 600, "maxMemoryMB": 256 },
+    { "name": "mem", "command": "bloodmcp", "args": ["memory", "--file", "/path/memory.jsonl"] }
+  ]
+}
+```
+
+```json
+{ "mcpServers": { "all": { "command": "bloodmcp", "args": ["supervise", "--config", "/path/supervisor.json", "--pins", "/path/bloodmcp.pins.json", "--cache", "/path/tools-cache.json"] } } }
+```
+
+Tools appear as `fs__read_text_file`, `mem__create_entities`, etc. Children start lazily, are
+shared across calls, stop when idle, and are blocked if their tool definitions drift from the
+approved pins.
+
 ## Zero-install path
 
 Replace `bloodmcp` with `npx`, `-y`, `blood-mcp` at the start of `args`, e.g.

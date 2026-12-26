@@ -2,7 +2,7 @@
   {
     "tool": "git_status",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6"
+      "repo_path": "/data/tmp/bm-git-0hfzlerp"
     },
     "match": true,
     "blood": {
@@ -17,7 +17,7 @@
   {
     "tool": "git_diff_unstaged",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6"
+      "repo_path": "/data/tmp/bm-git-0hfzlerp"
     },
     "match": true,
     "blood": {
@@ -32,7 +32,7 @@
   {
     "tool": "git_diff_staged",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6"
+      "repo_path": "/data/tmp/bm-git-0hfzlerp"
     },
     "match": true,
     "blood": {
@@ -47,7 +47,7 @@
   {
     "tool": "git_diff_summary",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "repo_path": "/data/tmp/bm-git-0hfzlerp",
       "scope": "unstaged"
     },
     "match": true,
@@ -63,23 +63,23 @@
   {
     "tool": "git_log",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "repo_path": "/data/tmp/bm-git-0hfzlerp",
       "max_count": 1
     },
     "match": true,
     "blood": {
       "isError": false,
-      "text": "Commit history:\nCommit: e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t\nDate: 2026-12-26 10:29:08+00:00\nMessage: init"
+      "text": "Commit history:\nCommit: 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t\nDate: 2026-12-26 11:42:15+00:00\nMessage: init"
     },
     "official": {
       "isError": false,
-      "text": "Commit history:\nCommit: e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t\nDate: 2026-12-26 10:29:08+00:00\nMessage: init"
+      "text": "Commit history:\nCommit: 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t\nDate: 2026-12-26 11:42:15+00:00\nMessage: init"
     }
   },
   {
     "tool": "git_branch",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "repo_path": "/data/tmp/bm-git-0hfzlerp",
       "branch_type": "local"
     },
     "match": true,
@@ -95,23 +95,23 @@
   {
     "tool": "git_show",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6",
+      "repo_path": "/data/tmp/bm-git-0hfzlerp",
       "revision": "HEAD"
     },
     "match": true,
     "blood": {
       "isError": false,
-      "text": "commit e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t <t@t>\nDate:   2026-12-26 10:29:08 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
+      "text": "commit 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t <t@t>\nDate:   2026-12-26 11:42:15 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
     },
     "official": {
       "isError": false,
-      "text": "commit e2009d0455245594cb8de370383f1df09a381c63\nAuthor: t <t@t>\nDate:   2026-12-26 10:29:08 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
+      "text": "commit 6b1aabdc45efabbc0e8b6fe7e85c796b3d1b0024\nAuthor: t <t@t>\nDate:   2026-12-26 11:42:15 +0000\n\n    init\n\n--- /dev/null\n+++ b/a.txt\n@@ -0,0 +1,2 @@\n+hello\n+blood"
     }
   },
   {
     "tool": "git_remote",
     "args": {
-      "repo_path": "/data/tmp/bm-git-89je5ab6"
+      "repo_path": "/data/tmp/bm-git-0hfzlerp"
     },
     "match": true,
     "blood": {
@@ -121,6 +121,102 @@
     "official": {
       "isError": false,
       "text": "No remotes configured"
+    }
+  },
+  {
+    "tool": "git_add",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "files": [
+        "a.txt"
+      ]
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Files staged successfully"
+    },
+    "official": {
+      "isError": false,
+      "text": "Files staged successfully"
+    }
+  },
+  {
+    "tool": "git_diff_staged",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Staged changes:\ndiff --git a/a.txt b/a.txt\nindex e0f5893..13d3634 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n hello\n-blood\n+rust"
+    },
+    "official": {
+      "isError": false,
+      "text": "Staged changes:\ndiff --git a/a.txt b/a.txt\nindex e0f5893..13d3634 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n hello\n-blood\n+rust"
+    }
+  },
+  {
+    "tool": "git_commit",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "message": "second"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Changes committed successfully with hash <SHA>"
+    },
+    "official": {
+      "isError": false,
+      "text": "Changes committed successfully with hash <SHA>"
+    }
+  },
+  {
+    "tool": "git_create_branch",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "branch_name": "feature"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Created branch 'feature' from 'master'"
+    },
+    "official": {
+      "isError": false,
+      "text": "Created branch 'feature' from 'master'"
+    }
+  },
+  {
+    "tool": "git_checkout",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a",
+      "branch_name": "feature"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Switched to branch 'feature'"
+    },
+    "official": {
+      "isError": false,
+      "text": "Switched to branch 'feature'"
+    }
+  },
+  {
+    "tool": "git_status",
+    "args": {
+      "repo_path": "/data/tmp/bm-git-0hfzlerp/mut_a"
+    },
+    "match": true,
+    "blood": {
+      "isError": false,
+      "text": "Repository status:\nOn branch feature\nnothing to commit, working tree clean"
+    },
+    "official": {
+      "isError": false,
+      "text": "Repository status:\nOn branch feature\nnothing to commit, working tree clean"
     }
   }
 ]
